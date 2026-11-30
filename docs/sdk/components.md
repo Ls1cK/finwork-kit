@@ -1,32 +1,97 @@
 ---
 title: 对接组件
-description: 将实时与历史轮次接到普通消息、引用、OPC 时间线和执行详情。
+description: 将实时 RoundState 与历史 ReplayedTaskRecords 完整映射到普通对话与 OPC 协作 UI 组件。
 ---
 
 # 对接组件
 
-实时流和历史回放使用同一套渲染函数。按 `state.kind` 区分普通对话和 OPC。把原始快照保存在应用里，在渲染层从快照取数据，便于后续事件继续归并。
+实时流（`core-sse`）与历史回放（`core-detail`）生成完全同构的 `RoundState`。宿主保存原始快照，在渲染层读取并映射给 `chat/ui`，即可同时覆盖实时输出与历史加载。
 
-## 普通对话
+## SDK 字段到组件 Props 速查
 
-`state.contentList` 可以直接传给 `MessageContentList`，`activeContentId` 指定正在输出的条目。组件按整轮回答计算引用编号。下方示例用 SDK 的 `referenceList` 提供来源弹层，并用 `conclusionId`、`processTitle` 控制可选的过程拆分。
+| 模式 | SDK 状态字段 | UI 组件与对应 Props |
+| --- | --- | --- |
+| 普通对话 | `state.contentList`、`state.activeContentId` | `<MessageContentList list={state.contentList} streamingAssistantContentId={state.activeContentId} />` |
+| 普通对话 | `state.status`、`state.error`、`state.completion`、`state.executionUsage`、`state.suggestedQuestions` | `<AiMessage processing={...} error={...} footer={<ChatCompletedResult ... />} suggestions={<SuggestedQuestions questions={state.suggestedQuestions ?? []} ... />} />` |
+| 历史文件与提问 | `round.question`、`round.uploadFiles`、`round.outputFiles`、`round.outputPkgFiles`、`round.outputSkillPkgFiles` | `UserMessage`（`files={<MessageFileList files={round.uploadFiles} />}`）+ `OutputFilesCollapse` |
+| OPC 协作 | `groupOpcTimeline(state)` | 转换为 `OpcTimelineEntry[]` 传给 `<OpcAnswer timeline={...} />` |
+| OPC 完成页脚 | `state.completion`、`round.outputFiles`、`state.executionUsage` | `timelineFooterStatus={state.completion?.status}` + `timelineFooter` 内放 `OutputFilesCollapse` 与省略 `status` 的 `ChatCompletedResult` |
+| OPC 详情面板 | `resolveOpcExecution(state, target)`、`isOpcBlockStreaming(block)` | `OpcExpertPanel`（内放 `MessageContentList` 或完成后的 `TaskCompletedSplit`） |
+
+---
+
+## 普通对话完整适配器示例
+
+以下示例将 `OrdinaryRoundState`、历史文件与引用来源完整接入 `AiMessage`、`MessageContentList`、`ReferenceAnchor`、`OutputFilesCollapse`、`ChatCompletedResult` 与 `SuggestedQuestions`：
 
 ```tsx | pure
 import type { OrdinaryRoundState } from '@lz19.02/finwork-kit/chat/core-sse';
-import { AiMessage, MessageContentList, ReferenceAnchor } from '@lz19.02/finwork-kit/chat/ui';
+import type { TaskHistoryFile } from '@lz19.02/finwork-kit/chat/core-detail';
+import {
+  AiMessage,
+  ChatCompletedResult,
+  MessageContentList,
+  OutputFilesCollapse,
+  ReferenceAnchor,
+  SuggestedQuestions,
+} from '@lz19.02/finwork-kit/chat/ui';
 
 export function OrdinaryAnswer({
   state,
+  outputFiles = [],
+  packageFile,
+  skillFiles = [],
   conclusionId,
+  onSelectQuestion,
 }: {
   state: OrdinaryRoundState;
+  outputFiles?: readonly TaskHistoryFile[];
+  packageFile?: TaskHistoryFile;
+  skillFiles?: readonly TaskHistoryFile[];
   conclusionId?: string;
+  onSelectQuestion?: (question: string) => void;
 }) {
   const sources = new Map(state.referenceList?.map((source) => [source.referenceId, source]));
   const duration = state.completion?.durationSeconds;
+  const totalTokens = state.executionUsage?.total_tokens;
+  const completionStatus =
+    state.completion?.status && state.completion.status !== 'cancelled'
+      ? state.completion.status
+      : undefined;
 
   return (
-    <AiMessage error={state.status === 'error' ? state.error : undefined}>
+    <AiMessage
+      processing={state.status === 'running'}
+      error={state.status === 'error' ? state.error || '执行发生异常' : undefined}
+      output={
+        <OutputFilesCollapse
+          outputFiles={outputFiles}
+          packageFile={packageFile}
+          skillFiles={skillFiles}
+        />
+      }
+      footer={
+        state.completion && (
+          <ChatCompletedResult
+            status={completionStatus}
+            message={state.completion.message}
+            usage={[
+              ...(duration !== undefined ? [`耗时 ${duration} 秒`] : []),
+              ...(totalTokens !== undefined ? [`Tokens ${totalTokens}`] : []),
+            ]}
+          />
+        )
+      }
+      suggestions={
+        onSelectQuestion && state.suggestedQuestions?.length ? (
+          <SuggestedQuestions
+            questions={state.suggestedQuestions}
+            disabled={state.status === 'running'}
+            onSelect={onSelectQuestion}
+          />
+        ) : undefined
+      }
+    >
       <MessageContentList
         list={state.contentList}
         streamingAssistantContentId={state.activeContentId}
@@ -53,14 +118,14 @@ export function OrdinaryAnswer({
 }
 ```
 
-- `conclusionId` 对应这轮最后需要独立展示的条目 ID。未指定时列表按原顺序展示，可在应用确定结论后再传入。
-- 把 `state.pendingQuestion` 用于当前输入区。已经提交的答复在 `contentList` 中由 `AskUserQuestionContent` 回显。提交方式见[提交追问答案](/sdk/overview#提交追问答案)。
-- 回放历史时，用 `round.question` 和 `round.uploadFiles` 组合 `UserMessage` 与 `MessageFileList`，把 `round.state` 传给对应回答组件。产出文件分别从 `round.outputFiles`、`round.outputPkgFiles` 和 `round.outputSkillPkgFiles` 读取。
-- 文件、反馈和后续操作可以组合在 `AiMessage.output`、`footer` 和 `suggestions`。参考[文件展示](/reference/files)与[消息操作](/reference/actions)。
+- `conclusionId`：通常在回答进入最终总结阶段后，传入最后一条正文 `msg_content_id || id` 以自动折叠前置过程；未指定时列表按原序平铺。
+- `state.pendingQuestion`：流式提问阶段由宿主根据 `state.pendingQuestion` 渲染交互输入表单，提交确认后调用[提交追问答案](/sdk/overview#提交追问答案)；提交后的答案会作为 `ASK_USER_QUESTION` 自动出现在 `contentList` 中回显。
+
+---
 
 ## OPC 时间线与详情
 
-`groupOpcTimeline(state)` 将 `state.timeline` 聚合为有序的团长过程/正文、同回复派发卡片与团员汇报，`isOpcBlockStreaming(block)` 用于判断过程块是否仍在流式执行。状态文案可由应用统一配置。
+`groupOpcTimeline(state)` 自动聚合团长过程/正文、同回复派发卡片与团员回传；`isOpcBlockStreaming(block)` 判断文本/工具过程块是否仍在执行；`resolveOpcExecution(state, target)` 根据点击目标提取派发任务与专家执行明细。
 
 ```tsx | pure
 import { useState } from 'react';
@@ -72,14 +137,18 @@ import {
   type OpcRoundState,
 } from '@lz19.02/finwork-kit/chat/core-sse';
 import {
+  ChatCompletedResult,
   MessageContentList,
   OpcAnswer,
+  OpcExpertPanel,
+  TaskCompletedSplit,
   type OpcExecutionTarget,
+  type OpcExpertMember,
   type OpcStatusProps,
   type OpcTimelineEntry,
 } from '@lz19.02/finwork-kit/chat/ui';
 
-const labels = {
+const statusLabels: Record<OpcReply['status'] | 'idle', string> = {
   idle: '等待执行',
   running: '执行中',
   completed: '已完成',
@@ -89,7 +158,7 @@ const labels = {
 };
 
 function describeStatus(status: OpcReply['status'] | 'idle'): OpcStatusProps {
-  return { status, label: labels[status] };
+  return { status, label: statusLabels[status] };
 }
 
 export function toOpcTimeline(state: OpcRoundState): OpcTimelineEntry[] {
@@ -107,7 +176,13 @@ export function toOpcTimeline(state: OpcRoundState): OpcTimelineEntry[] {
           status: describeStatus(reply?.status ?? 'idle'),
         }];
       });
-      return { id: entry.id, kind: 'dispatch', name: entry.reply?.name, avatarUrl: entry.reply?.avatarUrl, assignments };
+      return {
+        id: entry.id,
+        kind: 'dispatch',
+        name: entry.reply?.name,
+        avatarUrl: entry.reply?.avatarUrl,
+        assignments,
+      };
     }
 
     if (entry.kind === 'leader') {
@@ -150,22 +225,115 @@ export function toOpcTimeline(state: OpcRoundState): OpcTimelineEntry[] {
 export function OpcAnswerWithDetails({ state }: { state: OpcRoundState }) {
   const [target, setTarget] = useState<OpcExecutionTarget>();
   const execution = target ? resolveOpcExecution(state, target) : undefined;
+  const members: OpcExpertMember[] = Object.values(state.replies)
+    .filter((reply): reply is OpcReply => reply?.role === 'worker')
+    .map((reply) => ({ id: reply.member, name: reply.name, avatarUrl: reply.avatarUrl }));
+
+  const activeReply = execution?.reply;
+  const activeStreamingBlock = activeReply?.blocks.find(isOpcBlockStreaming);
+  const conclusionBlock =
+    activeReply && activeReply.status !== 'running'
+      ? activeReply.blocks.find((block) => block.type === 'ASSISTANT_MSG' && block.content.trim())
+      : undefined;
+  const processBlocks = activeReply
+    ? activeReply.blocks.filter((block) => block !== conclusionBlock)
+    : [];
 
   return (
     <>
       <OpcAnswer
         timeline={toOpcTimeline(state)}
+        timelineFooterStatus={state.completion?.status}
+        timelineFooter={
+          state.completion ? (
+            <ChatCompletedResult
+              // 图标交由 timelineFooterStatus 在时间线左侧统一展示
+              message={state.completion.message}
+            />
+          ) : undefined
+        }
         contentList={state.contentList}
         error={state.error}
         onOpenExecution={setTarget}
       />
-      {execution?.reply && <MessageContentList list={execution.reply.blocks} />}
-      {execution?.assignment && !execution.reply && <p>{execution.assignment.prompt}</p>}
+      {execution && (
+        <OpcExpertPanel
+          members={members}
+          memberId={activeReply?.member ?? execution.assignment?.member}
+          onMemberChange={(memberId) => {
+            const firstReply = Object.values(state.replies).find((r) => r?.member === memberId);
+            if (firstReply) setTarget({ kind: 'reply', id: firstReply.id });
+          }}
+          tasks={Object.values(state.assignments)
+            .filter((item): item is NonNullable<typeof item> => item?.member === (activeReply?.member ?? execution.assignment?.member))
+            .map((item) => ({ id: item.id, prompt: item.prompt }))}
+          taskId={execution.assignment?.id ?? target?.id}
+          onTaskChange={(assignmentId) => setTarget({ kind: 'assignment', id: assignmentId })}
+          status={describeStatus(activeReply?.status ?? 'idle')}
+          headerAction={<button type="button" onClick={() => setTarget(undefined)}>关闭</button>}
+          style={{ height: 480 }}
+        >
+          {activeReply ? (
+            conclusionBlock ? (
+              <TaskCompletedSplit
+                title="执行过程"
+                destroyInactivePanel
+                process={<MessageContentList list={processBlocks} />}
+                conclusion={<MessageContentList list={[conclusionBlock]} />}
+              />
+            ) : (
+              <MessageContentList
+                list={activeReply.blocks}
+                streamingAssistantContentId={activeStreamingBlock?.id}
+              />
+            )
+          ) : (
+            <p>{execution.assignment?.prompt}</p>
+          )}
+        </OpcExpertPanel>
+      )}
     </>
   );
 }
 ```
 
-渲染多轮时，用稳定的 `roundKey` 作为 `OpcAnswerWithDetails` 的 React key。这样切换轮次时，上一轮选中的执行项随组件一起重置。派发项可能在专家回复建立前就可点击，此时 `resolveOpcExecution` 只返回 `assignment`，可以先展示任务描述。
+### 历史多轮混合渲染模板
 
-需要专家和任务选择器时，将这段详情区换成 `OpcExpertPanel`。给 `members` 传专家列表，给 `tasks` 传当前专家的任务列表。面板会回传专家 ID 和任务 ID。用同一套 target 恢复选中的任务，把执行块交给面板的 `children`；当专家回复仍在流式输出时建议直接平铺展示执行过程，完成后再通过 `TaskCompletedSplit` 折叠过程、突出结论。正在更新的块可通过 `isOpcBlockStreaming(block)` 选出，并将其 ID 传给详情列表的 `streamingAssistantContentId`。[OPC 组件页](/reference/opc)有可操作的面板示例。
+通过 `replayTaskRecords` 得到 `{ kind, rounds }` 后，历史对话列表中每一轮直接按下方式渲染（注意给外层组件传入 `key={round.chatId}`，保证切换轮次或关闭详情面板时本地状态干净重置）：
+
+```tsx | pure
+import { replayTaskRecords } from '@lz19.02/finwork-kit/chat/core-detail';
+import { MessageFileList, MessageItem, UserMessage } from '@lz19.02/finwork-kit/chat/ui';
+
+function HistoryConversation({ records }: { records: Parameters<typeof replayTaskRecords>[0] }) {
+  const { rounds } = replayTaskRecords(records);
+  return (
+    <>
+      {rounds.map((round) => (
+        <div key={round.chatId}>
+          <MessageItem role="user">
+            <UserMessage
+              content={round.question}
+              skillName={round.skillName}
+              files={<MessageFileList files={round.uploadFiles} />}
+              metadata={round.createTime}
+            />
+          </MessageItem>
+          <MessageItem role={round.state.kind === 'opc' ? 'opc_assistant' : 'assistant'}>
+            {round.state.kind === 'opc' ? (
+              <OpcAnswerWithDetails key={round.chatId} state={round.state} />
+            ) : (
+              <OrdinaryAnswer
+                state={round.state}
+                outputFiles={round.outputFiles}
+                packageFile={round.outputPkgFiles[0]}
+                skillFiles={round.outputSkillPkgFiles}
+              />
+            )}
+          </MessageItem>
+        </div>
+      ))}
+    </>
+  );
+}
+```

@@ -165,15 +165,26 @@ test('document and demo headings follow the light and dark site palette', async 
   const { css } = await less.render(readFileSync(join(rootDirectory, 'docs/styles/site.less'), 'utf8'));
   const window = new Window();
   try {
-    window.document.body.innerHTML = '<main class="dumi-default-doc-layout"><article class="markdown"><h1>Title</h1><section><h2>Section</h2></section></article><div class="dumi-default-previewer-demo"><h3>Demo</h3></div></main>';
+    window.document.body.innerHTML = '<main class="dumi-default-doc-layout"><header><span class="dumi-default-color-switch"><select><option value="light">Light</option><option value="dark">Dark</option></select></span></header><article class="markdown"><h1>Title</h1><section><h2>Section</h2></section></article><div class="dumi-default-previewer-demo"><h3>Demo</h3></div></main>';
     const style = window.document.createElement('style');
-    style.textContent = 'h1,h2,h3 { color: rgba(0,0,0,.85); }\n' + css;
+    style.textContent = [
+      'h1,h2,h3 { color: rgba(0,0,0,.85); }',
+      'select { color: inherit; font-size: inherit; line-height: inherit; }',
+      '.dumi-default-color-switch { font-size: 0; line-height: 0; }',
+      css,
+    ].join('\n');
     window.document.head.append(style);
-    for (const [theme, expected] of [['light', '#20242c'], ['dark', '#edf0f4']]) {
+    const colorSelect = window.document.querySelector('.dumi-default-color-switch select');
+    for (const [theme, expected, surface] of [['light', '#20242c', '#fff'], ['dark', '#edf0f4', '#191c23']]) {
       window.document.documentElement.setAttribute('data-prefers-color', theme);
       for (const heading of window.document.querySelectorAll('h1,h2,h3')) {
         assert.equal(window.getComputedStyle(heading).color, expected);
       }
+      const selectStyle = window.getComputedStyle(colorSelect);
+      assert.equal(selectStyle.fontSize, '14px');
+      assert.equal(selectStyle.lineHeight, '1.5');
+      assert.equal(selectStyle.color, expected);
+      assert.equal(selectStyle.backgroundColor, surface);
     }
   } finally {
     await window.happyDOM.close();
@@ -333,6 +344,12 @@ test('message shells, files and completion actions are individually usable', () 
   assert.match(html(ui.OutputFilesCollapse, { outputFiles: [], skillFiles: [{ fileName: 'skill.zip' }] }), /skill.zip/);
   assert.match(html(ui.SkillOutputCard, { file: { fileName: 'draft.zip' }, actions: h('button', null, 'custom') }), /custom/);
   assert.match(html(ui.ChatCompletedResult, { status: 'success', message: 'done', usage: ['10 tokens'], actions: h('button', null, 'share') }), /10 tokens/);
+  const completedTextOnly = html(ui.ChatCompletedResult, { message: '完成总结', actions: h('button', null, 'copy') });
+  assert.match(completedTextOnly, />完成总结<\/span>/);
+  assert.doesNotMatch(completedTextOnly, /anticon-check-circle|anticon-close-circle|anticon-clock-circle/);
+  const completedActionsOnly = html(ui.ChatCompletedResult, { actions: h('button', null, 'copy') });
+  assert.match(completedActionsOnly, />copy<\/button>/);
+  assert.doesNotMatch(completedActionsOnly, /<span/);
   assert.equal(html(ui.SuggestedQuestions, { questions: [], onSelect() {} }), '');
 });
 
@@ -965,7 +982,36 @@ test('OPC status iconOnly and upgraded timeline entries support new and legacy f
   assert.match(streamingTimeline, /data-kind="report"[\s\S]*?第一段汇报[\s\S]*?第二段汇报[\s\S]*?\|/);
   assert.doesNotMatch(streamingTimeline, />团员</);
   assert.match(streamingTimeline, /data-kind="footer"[\s\S]*?anticon-info-circle[\s\S]*?完成页脚/);
+  assert.doesNotMatch(streamingTimeline, /data-kind="footer"[\s\S]*?data-status=/);
   assert.match(streamingTimeline, /任务进行中[\s\S]*?推荐追问/);
+
+  for (const [footerStatus, iconClass] of [
+    ['success', 'anticon-check-circle'],
+    ['error', 'anticon-close-circle'],
+    ['timeout', 'anticon-clock-circle'],
+    ['uncompleted', 'anticon-clock-circle'],
+  ]) {
+    const withStatus = html(ui.OpcAnswer, {
+      timeline: [{ id: 'leader-1', kind: 'leader', name: '团长', content: '完成' }],
+      timelineFooter: h('div', null, '完成页脚'),
+      timelineFooterStatus: footerStatus,
+    });
+    assert.match(withStatus, new RegExp(`data-kind="footer"[\\s\\S]*?data-status="${footerStatus}"[\\s\\S]*?${iconClass}`));
+    const roundWithStatus = html(ui.OpcRound, {
+      timeline: [],
+      timelineFooter: h('div', null, '独立轮页脚'),
+      timelineFooterStatus: footerStatus,
+    });
+    assert.match(roundWithStatus, new RegExp(`data-kind="footer"[\\s\\S]*?data-status="${footerStatus}"[\\s\\S]*?${iconClass}`));
+  }
+
+  const cancelledFooter = html(ui.OpcAnswer, {
+    timeline: [],
+    timelineFooter: h('div', null, '已取消'),
+    timelineFooterStatus: 'cancelled',
+  });
+  assert.match(cancelledFooter, /data-kind="footer"[\s\S]*?anticon-info-circle[\s\S]*?已取消/);
+  assert.doesNotMatch(cancelledFooter, /data-status="cancelled"/);
 
   const fallbackDispatch = html(ui.OpcAnswer, {
     timeline: [{ id: 'd-default', kind: 'dispatch', assignments: [{ id: 'a1', member: '专家' }] }],

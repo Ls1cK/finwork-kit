@@ -82,7 +82,13 @@ export const ChatCompletedResult = memo(function ChatCompletedResult({
   return (
     <div className={`${styles.completedResult} ${className ?? ''}`} style={style}>
       <div className={styles.completedRow}>
-        {(status || message) && <span className={status ? styles[status] : undefined}>{status && icons[status]} {message}</span>}
+        {(status || message) && (
+          <span className={status ? styles[status] : undefined}>
+            {status && icons[status]}
+            {status && message ? ' ' : null}
+            {message}
+          </span>
+        )}
         {actions}
       </div>
       {usage.length > 0 && <div className={styles.usage}>{usage.map((label, index) => <span key={index}>{label}</span>)}</div>}

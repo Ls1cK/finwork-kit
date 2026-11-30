@@ -1,77 +1,203 @@
 ---
-title: SDK
-description: 归并流式事件、恢复历史轮次并接入对话组件。
+title: SDK 概览
+description: 全面介绍 chat/core-sse 与 chat/core-detail 全部 10 个核心业务函数、状态结构与标准协议帧。
 ---
 
-# SDK
+# SDK 概览
 
-SDK 提供普通对话和 OPC 协作对话的单轮归并。实时流和历史回放都生成 `RoundState`。宿主保存状态快照，负责请求、鉴权、攒批、取消和界面操作。
+SDK 由 `@lz19.02/finwork-kit/chat/core-sse` 与 `@lz19.02/finwork-kit/chat/core-detail` 两个纯逻辑子路径组成，不依赖 React、DOM 或 CSS，可在浏览器应用或 Node ESM 中直接运行。实时 SSE 流与历史详情回放输出**同构的 `RoundState`**，可直接喂给同一套 UI 组件（见[对接组件](/sdk/components)）。
 
-接入顺序是初始化轮次、送入事件、提交快照、渲染。[对接组件](/sdk/components)展示从普通或 OPC 快照到组件 props 的完整映射。已有历史数据的页面可以直接从[回放历史对话](#回放历史对话)开始。
+## 公开函数总览
 
-| 函数 | 何时调用 | 返回值 |
+| 函数 | 导入入口 | 适用时机 | 核心输入 / 输出 |
+| --- | --- | --- | --- |
+| `createRound` | `chat/core-sse` | 发起一轮新对话时 | `({ roundKey, kind })` → 初始 `RoundState` |
+| `decodeFrame` | `chat/core-sse` | 解码单条 SSE JSON / 对象时 | `(input, options?)` → `DecodeFrameResult` |
+| `reduceRound` | `chat/core-sse` | 单轮批量送入事件 / 用户回答 / 收尾事件时 | `(previous, events)` → `{ state, intents }` |
+| `reduceStreamBatch` | `chat/core-sse` | 多任务并发 SSE 攒批刷新时 | `(targets, frames, options?)` → `{ updates, intents, issues }` |
+| `groupOpcTimeline` | `chat/core-sse` | 将 `OpcRoundState` 聚合为前端时间线条目时 | `(state)` → `OpcGroupedTimelineEntry[]` |
+| `isOpcBlockStreaming` | `chat/core-sse` | 判断 OPC 块（文本/工具）是否仍在流式输出时 | `(block)` → `boolean` |
+| `resolveOpcExecution` | `chat/core-sse` | 点击 OPC 派发项或回传项查看详情时 | `(state, target)` → `{ assignment?, reply? } \| undefined` |
+| `getCommandToolName` | `chat/core-sse` | 识别并规范化内置命令工具名称时 | `(name)` → `'BASH' \| 'EXECUTE_SHELL_COMMAND' \| 'EXECUTE_PYTHON_CODE' \| undefined` |
+| `parseDetailFrames` | `chat/core-detail` | 单独解析或校验 `<data>...</data>` 历史串时 | `(answer)` → `{ frames, issues }` |
+| `replayTaskRecords` | `chat/core-detail` | 批量回放任务历史记录并提取分类文件与回显问答时 | `(records, options?)` → `{ kind, rounds, issues }` |
+
+---
+
+## 核心函数详解
+
+### 1. `createRound`
+
+创建一轮普通或 OPC 协作对话的初始不可变快照。
+
+- **签名**：`createRound<T = never>({ roundKey: string, kind: 'ordinary' | 'opc' }): RoundState<T>`
+- **建议**：使用宿主本轮的稳定回答 ID 或 `chatId` 作为 `roundKey`（工具、内容等派生 block ID 均以它为命名空间）。
+
+### 2. `decodeFrame`
+
+将原始 SSE 文本（如 `event.data` 的 JSON 字符串）或已解析对象解码为标准化 `RoundEvent`。
+
+- **签名**：`decodeFrame<T = never>(input: unknown, options?: DecodeFrameOptions<T>): DecodeFrameResult<T>`
+- **选项 `DecodeFrameOptions`**：
+  - `source?: 'stream' | 'history'`（默认 `'stream'`）：区分实时流合并策略（如保护空白快照不被误覆盖、产生浏览器开关 `intent`）与历史回放策略。
+  - `mapCustomFrame?: (frame: WireFrame) => CustomContentEvent<T> | undefined`：映射业务自定义扩展帧。
+- **返回值**：
+  - 成功：`{ ok: true, event }`（标准帧 `FrameEvent` 或自定义块 `CustomContentEvent`）。
+  - 失败：`{ ok: false, issue: { code: 'invalid_json' | 'invalid_frame' | 'unknown_frame', frameType? } }`。
+- **校验规则**：缺少合法 `type` 会返回 `invalid_frame`；`TASK_COMPLETED` 若缺少合法终态（`'success' | 'uncompleted' | 'cancelled' | 'timeout' | 'error'`）同样返回 `invalid_frame` 而不会覆盖轮次终态。
+
+### 3. `reduceRound`
+
+按事件顺序推进单轮状态并产出浏览器副作用意图，始终返回新对象而不修改 `previous`。
+
+- **签名**：`reduceRound<T = never>(previous: RoundState<T>, events: readonly RoundEvent<T>[]): RoundUpdate<RoundState<T>>`
+- **支持的 `RoundEvent`**：
+  - `FrameEvent` / `CustomContentEvent`：来自 `decodeFrame`。
+  - `UserAnswerEvent`：`{ kind: 'user.answer', sourceId, optionId?, userMessage? }`，将用户提交的追问答案写入对应问题块并清除 `pendingQuestion`。
+  - `InputEndEvent`：`{ kind: 'input.end', reason: 'closed' | 'cancelled' | 'failed', error? }`，在连接正常关闭、手动取消或异常中断时调用。
+- **返回值**：`{ state, intents }`，其中 `intents` 包含实时流中产生的 `{ type: 'browser.open', url }` 与 `{ type: 'browser.close' }`。
+- **边界规则**：
+  - 显式 `TASK_COMPLETED` 终态优先级高于 `input.end`；若已收到终态，后续正常 `closed` 不会覆盖状态，但若从未收到终态而连接关闭，则标记为 `'uncompleted'`。
+  - 一旦输入关闭，该轮进入终结态，后续重复送入的帧会被忽略。
+  - 重复送入同一条 `text_delta` 会重复追加，断线重连防重需由宿主结合服务端游标控制。
+
+### 4. `reduceStreamBatch`
+
+多任务并发场景下的批处理入口（适合按 animation frame 或定时器攒批刷新 store），同时完成解码、归并、错位/已关闭帧过滤以及全局 `intents` 保序。
+
+- **签名**：
+  ```ts
+  reduceStreamBatch<T = never>(
+    targets: readonly StreamBatchTarget<T>[],
+    frames: readonly StreamBatchFrame[],
+    options?: Pick<DecodeFrameOptions<T>, 'mapCustomFrame'>,
+  ): StreamBatchResult<T>
+  ```
+- **入参结构**：
+  - `targets`：`{ taskId, answerId, state, end? }[]`，每个 `taskId` 仅应传当前正在接收的一份 `state`；可选 `end` 仅作用于本批。
+  - `frames`：`{ taskId, answerId, data }[]`，`data` 可为 JSON 字符串或对象。
+- **返回值**：
+  - `updates`：仅包含本批实际发生变更的 `{ taskId, answerId, state }`，未变化的不返回以减少 UI 无效重渲染。
+  - `intents`：所有命中轮次的 `{ type, url?, taskId, answerId, order }`，严格按原始帧 `order` 排序。
+  - `issues`：本批解码失败诊断 `{ code, frameType?, taskId, answerId, order }`。
+- **防竞态准则**：当 `end.reason === 'closed'` 时先消费本批该任务的尾帧再收尾；当 `reason` 为 `'cancelled'` 或 `'failed'` 时直接收尾并丢弃本批同轮未消费帧。打开 SSE 连接时应锁定 `taskId` 与 `answerId`，提交 `updates` 和执行 `intents` 前再次比对是否仍为当前轮次。
+
+### 5. `groupOpcTimeline`
+
+将 `OpcRoundState.timeline` 中的细粒度事件聚合为面向 UI 渲染的连续阶段（团长连续块自动合组、同回复派发自动合并成一张任务派发卡、团员汇报独立成卡，且跳过纯空白团长块）。
+
+- **签名**：`groupOpcTimeline<T = never>(state: OpcRoundState<T>): OpcGroupedTimelineEntry<T>[]`
+- **返回项 `kind`**：
+  - `'leader'`：`{ id, kind: 'leader', reply, content: OpcBlock[] }`
+  - `'dispatch'`：`{ id, kind: 'dispatch', reply?, assignmentIds: string[] }`
+  - `'report'`：`{ id, kind: 'report', reply }`
+
+### 6. `isOpcBlockStreaming`
+
+判断单个 `OpcBlock`（来自 `groupOpcTimeline` 或 `reply.blocks`）是否处于流式执行中：
+- `TOOL_CALL` 块：`!block.state && !block.responseReceived` 时返回 `true`。
+- 文本块（`THINK_MSG` / `ASSISTANT_MSG`）：读取 `block.streaming`。
+
+### 7. `resolveOpcExecution`
+
+根据 UI `onOpenExecution` 回传的 `target: { kind: 'assignment' | 'reply', id: string }` 从 `OpcRoundState` 中定位对应的派发记录与专家完整回复明细。
+
+- **签名**：`resolveOpcExecution<T>(state: OpcRoundState<T>, target: OpcExecutionTarget): { assignment?: OpcAssignment; reply?: OpcReply<T> } | undefined`
+- **查找规则**：
+  - `kind: 'assignment'`：通过 `state.assignments[target.id]` 找到派发任务，若已绑定 `replyId` 则一并返回 `state.replies[replyId]`；在专家回复尚未建立前仅返回 `{ assignment, reply: undefined }`。
+  - `kind: 'reply'`：通过 `state.replies[target.id]` 找到回复，同时尝试反查对应的首条关联 `assignment`。
+
+### 8. `getCommandToolName`
+
+大小写不敏感地规范化内置命令工具名称；仅当属于 `'BASH'`、`'EXECUTE_SHELL_COMMAND'` 或 `'EXECUTE_PYTHON_CODE'` 时返回标准大写名，否则返回 `undefined`。常用在自定义适配器判断是否走命令工具合并逻辑。
+
+### 9. `parseDetailFrames`
+
+从历史详情 `<data>...</data>` 拼接字符串中稳健切分出所有完整 JSON 帧，**能够忽略 JSON 字符串字面量内包含的转义引号或伪 `</data>` 标签**。
+
+- **签名**：`parseDetailFrames(answer?: string | null): DetailParseResult`
+- **返回值**：
+  - `frames`：`{ frameIndex, offset, data }[]`（跳过坏帧，保留可恢复帧）。
+  - `issues`：`{ code: 'invalid_json' | 'invalid_frame' | 'incomplete_frame', frameIndex, offset }[]`。
+
+### 10. `replayTaskRecords`
+
+批量回放任务接口返回的历史记录列表，自动复用与实时流同一套归并规则恢复每轮状态、回填 `chatAnswerList` 中的追问答案，并将 `files` 按 `fileSource` 分类。
+
+- **签名**：`replayTaskRecords<T = never, TFile = TaskHistoryFile>(records: readonly TaskHistoryRecord<TFile>[], options?: ReplayTaskRecordsOptions<T>): ReplayedTaskRecords<T, TFile>`
+- **选项**：
+  - `kind?: 'ordinary' | 'opc'`：已知任务类型时建议显式传入（如后台仅落了一帧启动文案尚无完整 OPC 握手帧的进行中任务）；省略时当任意记录包含合法的 `OPC_AGENT_REPLY_START` 帧（含 `reply_id` 与合法 `leader`/`worker` 的 `opc.agent_id`）自动判定 `'opc'`，否则 `'ordinary'`。
+  - `mapCustomFrame`：与 `decodeFrame` 复用同一自定义扩展映射。
+- **返回值**：`{ kind, rounds, issues }`，其中每个 `round` 包含：
+  - `chatId`、`question`、`createTime`、`skillName`（`skillName || skillCode`）、`feedback`、`state`
+  - `files`（原始列表）与分类结果：`uploadFiles`（`IN-01` / `OUT-06`）、`outputFiles`（`OUT-01`）、`outputPkgFiles`（`OUT-02`）、`outputSkillPkgFiles`（`OUT-03`）
+
+---
+
+## 核心状态结构速查
+
+| 公共字段（`RoundBase`） | 类型 | 说明 |
 | --- | --- | --- |
-| `createRound({ kind, roundKey })` | 发起一轮普通或 OPC 对话 | 初始 `RoundState` |
-| `decodeFrame(data, options?)` | 解析一帧 SSE 的 JSON 字符串或已解析对象 | 成功返回 `event`，失败返回 `issue` |
-| `reduceRound(state, events)` | 更新一个轮次，包括用户作答和连接收尾 | 新 `state` 与 `intents` |
-| `reduceStreamBatch(targets, frames, options?)` | 批量解码、归并有序帧或同时处理多个任务 | `updates`、有序 `intents` 和 `issues` |
-| `resolveOpcExecution(state, target)` | 从派发项或回复定位 OPC 详情 | `{ assignment?, reply? }`，找不到时返回 `undefined` |
-| `parseDetailFrames(answer)` | 检查一段历史的帧边界与 JSON | `{ frames, issues }` |
-| `replayTaskRecords(records, options?)` | 将历史记录恢复为可渲染的轮次 | `{ kind, rounds, issues }` |
+| `roundKey` | `string` | 轮次唯一键 |
+| `status` | `'idle' \| 'running' \| 'success' \| 'uncompleted' \| 'cancelled' \| 'timeout' \| 'error'` | 轮次状态 |
+| `completion` | `{ status, message?, durationSeconds? }` | 完成态详情（来自 `TASK_COMPLETED`） |
+| `error` | `string` | 错误消息 |
+| `referenceList` | `OrdinaryReference[]` | 引用工具返回并解析后的来源组列表 |
+| `usage` | `RoundUsage` | 过程累计 token / 时间统计 |
+| `pendingQuestion` | `PendingQuestion` | 当前等待用户填写的追问对象；提交 `user.answer` 或轮次结束时清空 |
+| `browserUrl` / `browserClosed` | `string` / `true` | 最近打开的浏览器链接 / 显式关闭标记 |
 
-前五个函数从 `@lz19.02/finwork-kit/chat/core-sse` 导入，后两个从 `@lz19.02/finwork-kit/chat/core-detail` 导入。SDK 使用 ESM 和 TypeScript 声明，可以独立用于 Node 或前端应用。
+- **`OrdinaryRoundState` 特有字段**：`kind: 'ordinary'`、`contentList`、`activeContentId`、`executionUsage`、`suggestedQuestions`。
+- **`OpcRoundState` 特有字段**：`kind: 'opc'`、`timeline`、`replies`、`assignments`、`contentList`（公共追问块）、`summary`（团队总结）、`executionUsage`、`suggestedQuestions`、`customContent`、`runId`。
+
+---
 
 ## 处理流式对话
 
-发起一轮时用稳定的 `roundKey` 创建状态，并传入 `kind: 'ordinary'` 或 `kind: 'opc'`。可以将宿主的回答 ID 用作 `roundKey`。将 SSE 客户端解包后的 `event.data` 或已解析对象逐帧传给 `decodeFrame`，输入中应包含 `type`。一批事件按接收顺序传给 `reduceRound`，再提交返回的 `state`。
+发起一轮时用稳定的 `roundKey` 创建状态，并传入 `kind: 'ordinary'` 或 `kind: 'opc'`。收到 SSE `event.data` 后送入 `decodeFrame`，再按批传给 `reduceRound` 或 `reduceStreamBatch`。
 
 ```ts
 import {
-  createRound, decodeFrame, reduceRound,
+  createRound,
+  decodeFrame,
+  reduceRound,
+  reduceStreamBatch,
   type RoundState,
 } from '@lz19.02/finwork-kit/chat/core-sse';
 
+// 单轮简单归并示例
 function applyBatch(previous: RoundState, payloads: readonly unknown[]) {
   const decoded = payloads.map((payload) => decodeFrame(payload));
-  const events = decoded.flatMap((result) => result.ok ? [result.event] : []);
-  const issues = decoded.flatMap((result) => result.ok ? [] : [result.issue]);
+  const events = decoded.flatMap((result) => (result.ok ? [result.event] : []));
+  const issues = decoded.flatMap((result) => (result.ok ? [] : [result.issue]));
   return { ...reduceRound(previous, events), issues };
 }
 
 const round = createRound({ kind: 'ordinary', roundKey: 'chat-1' });
 const { state, intents, issues } = applyBatch(round, [
-  '{"type":"ASSISTANT_MSG","text_delta":"你好"}',
+  '{"type":"ASSISTANT_MSG_START","id":"msg-1"}',
+  '{"type":"ASSISTANT_MSG","id":"msg-1","text_delta":"你好，"}',
+  '{"type":"ASSISTANT_MSG_END","id":"msg-1","content":"你好，已完成核对。"}',
+  '{"type":"TASK_COMPLETED","status":"success","duration_seconds":3}',
 ]);
-```
 
-- `decodeFrame` 返回 `{ ok: true, event }` 或 `{ ok: false, issue }`。诊断代码有 `invalid_json`、`invalid_frame`、`unknown_frame`。缺少合法终态的 `TASK_COMPLETED` 会返回 `invalid_frame`。宿主可以记录诊断并继续消费后续有效帧。
-- 字符串 `content` 表示完整快照，只有 `text_delta` 时按顺序追加并保留空白。普通对话实时流里，旧协议的纯空白正文快照不会覆盖已有正文。工具参数按快照读取。
-- `reduceRound` 返回下一状态和 `intents`，保留旧快照。普通和 OPC 都支持浏览器开关、用量、引用和用户追问。用户答复通过 `{ kind: 'user.answer', sourceId, optionId, userMessage }` 写回，运行中的追问保存在 `pendingQuestion`，已答内容保存在 `contentList`。
-- 输入关闭前消费已排队的帧，再传入 `{ kind: 'input.end', reason: 'closed' }`。取消或连接失败分别传 `cancelled` 和 `failed`，失败时可带 `error`。显式的 `TASK_COMPLETED` 终态优先保留；正常关闭但缺少终态时标记为 `uncompleted`。
-
-宿主以每次请求和轮次为单位接收事件，连接重试与精确重放去重由宿主结合服务端游标处理。重复送入同一条 `text_delta` 会重复追加。连接结束后仍需提交 `input.end`，这样缺少终态的轮次也能停止流式展示。
-
-### 批量处理与收尾
-
-`reduceStreamBatch(targets, frames, options?)` 接收每个任务的当前回答快照和有序帧队列。宿主在入队时记录 `taskId`、`answerId` 和 `data`。同批的普通及 OPC 帧按任务归并，错配回答和已关闭回答的帧会被跳过。仅发生变化的快照进入 `updates`，`intents` 按原始到达顺序返回，诊断与意图均携带任务、回答和原始帧下标 `order`。
-
-```ts
-import { createRound, reduceStreamBatch } from '@lz19.02/finwork-kit/chat/core-sse';
-
-const target = { taskId: 'task', answerId: 'answer', state: createRound({ kind: 'opc', roundKey: 'answer' }) };
-const { updates, intents, issues } = reduceStreamBatch(
-  [{ ...target, end: { kind: 'input.end', reason: 'closed' } }],
-  [{ taskId: 'task', answerId: 'answer', data: '{"type":"TASK_COMPLETED","status":"success"}' }],
+// 多任务攒批 + 结束收尾示例
+const opcRound = createRound({ kind: 'opc', roundKey: 'opc-answer-1' });
+const batch = reduceStreamBatch(
+  [{ taskId: 'task-1', answerId: 'opc-answer-1', state: opcRound, end: { kind: 'input.end', reason: 'closed' } }],
+  [{ taskId: 'task-1', answerId: 'opc-answer-1', data: '{"type":"TASK_COMPLETED","status":"success"}' }],
 );
 ```
 
-`end` 只作用于本次批次。`closed` 先消费该回答的队列尾帧，再关闭输入。`cancelled` 和 `failed` 直接关闭输入，丢弃尚未提交的帧及其动作。宿主根据返回的回答 ID 提交快照，再按顺序执行浏览器动作。浏览器工作区、进度文件路径、请求重试及本地回放调度由宿主管理。
+### 流式归并关键行为
 
-在回调里使用**打开连接时捕获的 `taskId` 和 `answerId`**标记入队帧。提交 `updates`、执行 `intents` 前，再核对它们的 `answerId` 仍属于该任务。若任务已开启新一轮，旧连接的尾帧和关闭回调都应跳过。同一批只给每个任务传一份当前快照。空队列也可以通过 `end` 收尾。
+- **文本策略**：`content` 字符串视为完整快照，`text_delta` 按顺序追加并保留空格。普通对话实时流中，旧版协议在结束时可能发送空白 `ASSISTANT_MSG` 快照，SDK 会自动忽略以免覆盖已输出正文。
+- **工具合并**：内置命令工具（`BASH` / `EXECUTE_SHELL_COMMAND` / `EXECUTE_PYTHON_CODE`）的 `TOOL_CALL_START` → `TOOL_CALL` → `TOOL_CALL_END` → `TOOL_RESPONSE` 会按 ID / `tool_call_id` 合并为同一个内容块，直接产出可供 `ToolExecutionCard` 渲染的字段。
+- **连接结束必传 `input.end`**：即使未收到 `TASK_COMPLETED`，流结束、取消或失败时仍应传 `input.end`（`closed` / `cancelled` / `failed`），以便终止 `activeContentId`、清理未完成生命周期和子智能体/团员状态。
 
 ### 提交追问答案
 
-`pendingQuestion` 包含协议 ID、问题、选项及可选的自由输入配置。应用据此渲染输入区并调用提交接口。接口成功后读取最新快照，确认仍是原轮次、原问题，再用 `user.answer` 写回。传入的是 `pendingQuestion.id`，该值对应协议的 `sourceId` 与历史记录的 `chunkId`。组件用于渲染的内容块 `id` 与它可能不同。
+当 `state.pendingQuestion` 存在时，宿主展示交互表单并调用提交接口；接口成功后核对当前快照仍是同一轮次与同一个 `pendingQuestion.id`，再提交 `user.answer`：
 
 ```ts
 import { reduceRound, type RoundState } from '@lz19.02/finwork-kit/chat/core-sse';
@@ -92,42 +218,44 @@ export function applyConfirmedAnswer(
 }
 ```
 
-## 回放历史对话
+> 传入 `sourceId` 的是 `pendingQuestion.id`（对应协议里的 `id` 与历史记录 `chatAnswerList.chunkId`），注意它与 UI 渲染层生成的内容块 `block.id` 可能不同。
 
-`replayTaskRecords(records, options?)` 接收按顺序排列的任务对话记录。每条记录至少包含 `chatId` 和 `question`，可传入 `answer`、文件、反馈和 `chatAnswerList`。已知对话类型时可显式传入 `kind`；省略时，从有效的 OPC 回复开始帧推断，否则按普通对话恢复。
+---
+
+## 回放历史对话
 
 ```ts
 import { replayTaskRecords } from '@lz19.02/finwork-kit/chat/core-detail';
 
-const { rounds, issues } = replayTaskRecords([
+const { kind, rounds, issues } = replayTaskRecords([
   {
     chatId: 'chat-1',
     question: '请汇总处理结果',
-    answer: '<data>{"type":"ASSISTANT_MSG","content":"汇总已完成"}</data>'
-      + '<data>{"type":"TASK_COMPLETED","status":"success"}</data>',
+    answer:
+      '<data>{"type":"ASSISTANT_MSG","content":"汇总已完成"}</data>' +
+      '<data>{"type":"TASK_COMPLETED","status":"success"}</data>',
+    files: [{ fileId: 'f1', fileName: 'report.xlsx', fileSource: 'OUT-01' }],
   },
 ]);
 ```
 
-回放复用同一归并器，按历史数据规则恢复块顺序、用户问答和元数据。普通与 OPC 记录均按 `chatId`、`chunkId` 和 `chunkType` 回填用户回答。历史更新浏览器快照，浏览器开关动作仅来自实时归并。回放输出按轮次归类的上传文件、产出文件、产出压缩包与技能包，并保留传入文件的自定义字段。
-
-`parseDetailFrames(answer)` 适用于单独检查 `<data>...</data>` 包裹的帧。它返回 `{ frames, issues }`，每条诊断含从零计数的 `frameIndex` 与原字符串的 `offset`。完整的非法 JSON、无效帧和缺少结束标签的尾帧分别记录诊断，可恢复的帧仍参与回放。`replayTaskRecords` 的诊断还带有 `recordIndex` 和 `chatId`。宿主据此选择显示部分结果或提示失败。
-
-| 场景 | 接入处理 |
+| 历史场景 | 建议处理方式 |
 | --- | --- |
-| 没有历史记录，或有提问但尚未保存回答 | 没有诊断时按空历史、待回答或正常历史展示。每条记录都会生成一轮。 |
-| 有坏帧，但仍有内容或文件 | 保留可恢复结果，使用 `chatId`、`recordIndex`、`frameIndex`、`offset` 和 `code` 记录诊断。 |
-| 有坏帧，且没有任何可恢复内容 | 在界面上展示加载失败，并保留重试入口。 |
+| 空列表或仅有提问尚无回答 | 无 `issues` 时按空历史、待回答或正常轮次渲染（每条 record 生成一轮）。 |
+| 存在 `issues` 但仍有可恢复正文/时间线/文件/元数据 | 正常展示已恢复的 `rounds`，用 `chatId`、`recordIndex`、`frameIndex`、`offset`、`code` 上报异常日志。 |
+| 存在 `invalid_json` 等 `issues` 且全无任何可恢复内容 | 判定整条记录损坏，展示加载失败提示并提供重试入口。 |
 
-判断能否恢复时检查实际正文、OPC 时间线、元数据和文件。`rounds.length` 只代表历史记录条数。文件以 `fileSource` 分类，`IN-01` 和 `OUT-06` 为上传文件，`OUT-01` 为产出文件，`OUT-02` 为产出包，`OUT-03` 为技能包。缺少来源分类的文件仍在 `files` 中。
+---
 
 ## 接入自定义内容
 
-`mapCustomFrame` 可以把未知的协议帧映射为业务内容，返回带有 `id` 和 `type` 的 block。可在实时解码和历史回放中使用同一个映射函数。仅当映射自身也保持纯函数时，相同输入才可稳定复现结果。
+通过 `DecodeFrameOptions.mapCustomFrame`（或 `ReplayTaskRecordsOptions.mapCustomFrame`）可将业务私有协议帧无损引入状态，并在 UI 层 `MessageContentList.renderers` 中按 `type` 渲染。映射到普通对话会进入 `contentList`；若要插入 OPC 指定回复的 `customContent`，在返回对象上附带已存在的 `replyId` 即可。
 
 ```ts
 import {
-  createRound, decodeFrame, reduceRound,
+  createRound,
+  decodeFrame,
+  reduceRound,
   type DecodeFrameOptions,
 } from '@lz19.02/finwork-kit/chat/core-sse';
 
@@ -140,8 +268,12 @@ type AuditNote = {
 
 const options: DecodeFrameOptions<AuditNote> = {
   mapCustomFrame(frame) {
-    if (frame.type !== 'AUDIT_NOTE' || typeof frame.id !== 'string'
-      || typeof frame.auditId !== 'string' || typeof frame.content !== 'string') {
+    if (
+      frame.type !== 'AUDIT_NOTE' ||
+      typeof frame.id !== 'string' ||
+      typeof frame.auditId !== 'string' ||
+      typeof frame.content !== 'string'
+    ) {
       return undefined;
     }
     return {
@@ -156,13 +288,14 @@ const result = decodeFrame({ type: 'AUDIT_NOTE', id: 'note-1', auditId: 'audit-1
 const next = result.ok ? reduceRound(round, [result.event]).state : round;
 ```
 
-普通对话把自定义块插入 `contentList`，可由 `MessageContentList` 的 `renderers` 按类型展示。OPC 的自定义块存于轮次或指定回复的 `customContent`，映射时用 `replyId` 指定已存在的回复。
+---
 
-## 对接组件
+## 支持的标准协议帧速查
 
-| 轮次类型 | SDK 数据 | 组件适配 |
-| --- | --- | --- |
-| 普通对话 | `state.contentList`、`activeContentId`、`completion` | `contentList` 对应 `MessageContentList.list`，`activeContentId` 对应 `streamingAssistantContentId`。按宿主交互规则提供 `conclusionId`。 |
-| OPC 协作对话 | `state.timeline`、`replies`、`assignments`、`contentList` | 宿主按 `opc_assistant` 角色将时间线条目和公共追问传给 `OpcAnswer`。打开详情时用 `resolveOpcExecution(state, target)` 从派发或回复定位专家和任务，把结果传入 `OpcExpertPanel`。 |
-
-组件所需的状态文案、选中值、交互回调和渲染插槽由宿主提供。参见[对接组件](/sdk/components)的普通对话和 OPC 映射示例，再按需查阅[消息内容](/reference/content)和[OPC 协作对话](/reference/opc)的属性表。
+| 分类 | 帧 `type` |
+| --- | --- |
+| 正文、思考与工具（含生命周期） | `ASSISTANT_MSG` / `_START` / `_END`、`THINK_MSG` / `_START` / `_END`、`TOOL_CALL` / `_START` / `_END`、`TOOL_RESPONSE` |
+| 共享状态与元数据 | `STATUS`、`PROGRESS`、`ERROR`、`TASK_COMPLETED`、`USAGE_INFO`、`EXECUTION_USAGE`、`SIMULATE_QUESTIONS`、`ASK_USER_QUESTION`、`REFERENCE`、`OPEN_BROWSER`、`CLOSE_BROWSER` |
+| 上下文压缩与扩展控制 | `CONTEXT_COMPRESSING`、`CONTEXT_COMPRESSED`、`CONTEXT_COMPRESSED_FAILED`、`CONTEXT_COMPRESSION_FAILED`、`CONVERSATION_SUMMARY`、`OUTPUT_FILES`、`EXCLUDE_FILES`、`TASK_PACKAGE`、`OUTPUT_SKILL_FILES`、`REQUIRE_USER_CONFIRM`、`REQUIRE_EXTERNAL_EXECUTION` |
+| 普通对话子智能体 | `SUBAGENT_CREATE`（`_START`/`_END`）、`SUBAGENT_COMPLETE`、`SUBAGENT_USAGE_INFO` 及 `SUBAGENT_*` 前缀的子生命周期帧 |
+| OPC 多专家协作 | `OPC_AGENT_REPLY_START`、`OPC_AGENT_REPLY_END`、`OPC_TEAM_SUMMARY`、`OPC_AGENT_LIMIT_REACHED` 及 `WORKER_*` 前缀的专家执行帧 |

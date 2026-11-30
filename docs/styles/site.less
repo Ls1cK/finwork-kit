@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --fw-ink: #20242c;
   --fw-muted: #596270;
   --fw-line: #e2e5e9;
@@ -10,6 +11,7 @@
 }
 
 html[data-prefers-color='dark'] {
+  color-scheme: dark;
   --fw-ink: #edf0f4;
   --fw-muted: #b6bdc9;
   --fw-line: #343b47;
@@ -22,6 +24,26 @@ html[data-prefers-color='dark'] {
 
 .dumi-default-doc-layout {
   font-family: 'Avenir Next', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  .dumi-default-color-switch {
+    select {
+      inset: 0;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      color: var(--fw-ink);
+      background: var(--fw-surface);
+      font-size: 14px;
+      line-height: 1.5;
+
+      option {
+        color: var(--fw-ink);
+        background: var(--fw-surface);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+    }
+  }
 
   .markdown h1,
   .markdown h2,

@@ -1,117 +1,138 @@
 ---
 title: 消息内容
-description: 内容分发、正文、思考、工具调用和折叠面板。
+description: 内容列表分发、正文、思考、轻量化工具执行卡片、压缩提示、追问回显与过程拆分。
 ---
 
 # 消息内容
 
-使用 `MessageContentList` 按类型展示内容，也可以直接组合各内容组件。
-
-以下示例展示全部七种内置内容类型，以及各内容组件的独立用法。内置 `TOOL_CALL` / `TOOL_RESPONSE` 使用轻量化可折叠卡片 `ToolExecutionCard` 展示（命令工具在流式与历史阶段自动合并结果）；旧版 `ToolCallMsg` 与 `ToolCallResponse` 仍保留导出以保持兼容。子智能体组件的独立用法见[子智能体](/reference/subagents)。
+`MessageContentList` 与 `MessageContentItem` 按 `item.type` 自动分发全部 7 种内置消息内容块，同时支持通过 `renderers`、`renderItem`、`renderUnknown` 扩展任意业务块。每个原子内容组件（`AssistantContent`、`ThinkContent`、`ToolExecutionCard` 等）也可以单独导入组合。
 
 <code src="../examples/message-content.tsx"></code>
 
+## 内置类型映射与工具生命周期
+
+### 内置 7 种 `item.type`
+
+| `item.type` | 默认渲染组件 | 关键读取字段与默认行为 |
+| --- | --- | --- |
+| `THINK_MSG` | `ThinkContent` | 读取 `content`，按 `isStreaming` 控制扫光标题；默认流式纯文本 |
+| `ASSISTANT_MSG` | `AssistantContent` | 读取 `content.trim()`（为空隐藏），默认使用 `StreamingMarkdownRenderer` 并支持引用编号 |
+| `TOOL_CALL` | `ToolExecutionCard` | **命令工具**（`BASH` / `EXECUTE_SHELL_COMMAND` / `EXECUTE_PYTHON_CODE`）按生命周期阶段显示文案并合并 `input`/`delta`/`output`/`stdout`/`stderr`/`returncode`；**MCP 工具**（`mcp__<server>__<tool>`）解析并展示服务名与工具名；其他工具展示工具名、单行摘要与通用状态 |
+| `TOOL_RESPONSE` | `ToolCallResponse` | 兼容独立结果文本展示；仅在 `tool_result_name` 匹配 `Bash` 且 `output` 为非空字符串时默认渲染（命令工具在已合并到 `TOOL_CALL` 后无需单独渲染） |
+| `SUBAGENTS` | `MultiSubAgentCard` | 读取 `subAgentRenderConfig.subAgentList`，点击单项触发 `onSubAgentSelect(subagent, item)` |
+| `CONTEXT_COMPRESS` | `ContextCompressContent` | 根据 `contextCompressStatus`、`isAnswerStreaming`、`isLatestContextCompress` 映射为压缩中/成功/失败/未完成 |
+| `ASK_USER_QUESTION` | `AskUserQuestionContent` | 读取 `question`、`options` 与 `userAnswer`；仅当 `userAnswer` 非空时回显已答卡片 |
+
+### 命令工具 `ToolExecutionCard` 文案与失败判定规则
+
+针对 `BASH`、`EXECUTE_SHELL_COMMAND` 与 `EXECUTE_PYTHON_CODE`（不区分大小写），内置调度如下规则：
+
+1. **标题文案**
+   - `EXECUTE_PYTHON_CODE`：`正在输入代码` → `等待执行代码` → `代码执行完成` / `代码执行失败`
+   - `BASH` / `EXECUTE_SHELL_COMMAND`：`正在输入命令` → `等待执行结果` → `命令执行完成` / `命令执行失败`
+2. **阶段判断**：若工具未收到 `responseReceived` 且 `inputComplete`/`inputEnded` 为真且仍在流式，显示「等待执行...」；若参数仍在流式输出且未 `inputComplete`，显示「正在输入...」；收到 `responseReceived` 或退出流式后显示完成/失败。
+3. **失败判定**：`returncode` 为非零数字（如 `1`、`127`）或 `state` 为非 `'success'` / `'completed'` 时，卡片标记 `data-failed="true"` 并采用错误语义色。
+4. **单行预览与详情**：优先取 `delta.command` / `delta.code` / `delta.file_path` / `input` 首字段展示 120 字符单行预览；展开后依次显示非空的 `input`、`output`、`stdout`、`stderr`（若 `stderr` 与 `output` 相同则自动去重）、`error`，全空时占位 `/`。
+
+> 新接入建议直接使用 `ToolExecutionCard`（`MessageContentList` 已默认切换至该卡片）；`ToolCallMsg` 与 `ToolCallResponse` 仍保留导出以兼容既有业务渲染器。
+
 ## API
 
-除使用 Fragment 的 `MessageContentList`、`MessageContentItem` 外，以下组件均支持 `className?: string`、`style?: CSSProperties`。
+除返回 `Fragment` 的 `MessageContentList` 与 `MessageContentItem` 外，以下组件均支持 `className?: string` 和 `style?: CSSProperties`。
 
 ### 共用展开属性
 
-`ThinkContent`、`ToolCallResponse`、`MessageCollapse`、`TaskCompletedSplit` 支持以下属性。传入 `expanded` 后，调用方需在回调中更新它。
+`ThinkContent`、`ToolExecutionCard`、`ToolCallResponse`、`MessageCollapse`、`TaskCompletedSplit`、`MultiSubAgentCard` 均支持受控与非受控模式：
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| expanded | `boolean` | — | 受控展开状态 |
-| defaultExpanded | `boolean` | `false` | 非受控初始展开状态 |
-| onExpandedChange | `(expanded: boolean) => void` | — | 展开状态变化回调 |
+| expanded | `boolean` | — | 受控展开状态；传入后需在 `onExpandedChange` 中自行更新 |
+| defaultExpanded | `boolean` | `false`（`MultiSubAgentCard` 为 `true`） | 非受控初始展开状态 |
+| onExpandedChange | `(expanded: boolean) => void` | — | 展开状态变更回调 |
 
-### MessageContent
+### MessageContent 数据结构
 
-`T extends MessageContent` 可保留调用方的附加字段。
+泛型 `T extends MessageContent` 可保留业务附加字段（如 `auditId`、`extraMeta`），在 `renderers`、`renderItem` 与 `onSubAgentSelect` 中原样取回。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| id | `string` | 是 | 内容标识 |
-| type | `string` | 是 | 内容类型，也用于匹配 renderers |
-| msg_content_id | `string` | 否 | 消息内容标识，流式匹配与结论拆分时优先于 id |
-| content | `string` | 否 | 回答或思考正文 |
-| input | `unknown` | 否 | 工具调用参数，传入时在 `TOOL_CALL` 下默认展开展示 |
-| output | `unknown` | 否 | 工具执行结果，`TOOL_CALL` 下默认收起展示，`TOOL_RESPONSE` 支持字符串结果 |
-| delta | `Readonly<Record<string, unknown>>` | 否 | 工具流式参数。命令工具缺少 `input` 时读取 `command`/`code`，字符串 `file_path` 显示为单行预览 |
-| state | `string` | 否 | 工具调用状态，非流式且非 `'success'`/`'completed'` 时标记异常状态 |
-| error / stdout / stderr / returncode | `string` / `number \| string` | 否 | 命令工具执行结果、标准输出/错误与退出码（非零数字视为失败） |
-| inputComplete / responseReceived / inputEnded | `boolean` | 否 | 命令工具生命周期标记，分别控制「正在输入参数」「等待执行结果」「执行完成/失败」文案 |
-| tool_call_name / tool_result_name | `string` | 否 | 工具调用名称 / 结果名称 |
+| id | `string` | 是 | 内容条目唯一标识 |
+| type | `string` | 是 | 内容类型，也用作 `renderers` 映射键 |
+| msg_content_id | `string` | 否 | 服务端内容标识，流式匹配与 `conclusionId` 拆分时优先于 `id` |
+| content | `string` | 否 | 回答正文或思考文本 |
+| input | `unknown` | 否 | 工具调用完整参数 |
+| output | `unknown` | 否 | 工具执行输出 |
+| delta | `Readonly<Record<string, unknown>>` | 否 | 工具流式参数片段（命令工具用于单行预览与参数回退） |
+| state | `string` | 否 | 工具状态（非流式且非 `'success'`/`'completed'` 视为失败） |
+| error | `string` | 否 | 工具执行错误文本 |
+| stdout / stderr | `string` | 否 | 命令工具标准输出 / 标准错误 |
+| returncode | `number \| string` | 否 | 命令工具退出码，非零数字标记失败 |
+| inputComplete / responseReceived / inputEnded | `boolean` | 否 | 命令工具生命周期标记 |
+| tool_call_name / tool_result_name | `string` | 否 | 工具调用名 / 工具结果名 |
 | contextCompressStatus | `'unfinished' \| 'success' \| 'failed'` | 否 | 上下文压缩状态 |
-| question | `string` | 否 | 提问内容 |
-| options | `readonly { id: string; text: string }[]` | 否 | 提问选项 |
-| userAnswer | `{ optionId?: string; userMessage?: string }` | 否 | 回答回显 |
-| subAgentRenderConfig | `{ subAgentList: readonly SubAgent[] }` | 否 | 子智能体列表，结构见[子智能体](/reference/subagents) |
+| question | `string` | 否 | 追问问题文本 |
+| options | `readonly { id: string; text: string }[]` | 否 | 追问可选项 |
+| userAnswer | `{ optionId?: string; userMessage?: string }` | 否 | 用户已提交答案（为空时不回显） |
+| subAgentRenderConfig | `{ subAgentList: readonly SubAgent[] }` | 否 | 子智能体列表，详见 [子智能体](/reference/subagents) |
+
+### MessageContentList
+
+继承 `MessageContentItem` 的渲染与受控展开配置（但不直接接收单项专有的 `item`、`isStreaming`、`isAnswerStreaming`、`isLatestContextCompress`、`refAnchors`，这五项由列表统一计算分发）。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| list | `readonly T[]` | 必填 | 按展示顺序排列的内容条目数组 |
+| streamingAssistantContentId | `string` | — | 当前正在流式输出的条目 `msg_content_id` 或 `id`；流结束时置空 |
+| getItemKey | `(item: T) => string` | `getContentKey` | 生成条目 React key |
+| renderItem | `(props: MessageContentItemProps<T>, defaultContent: ReactNode) => ReactNode` | — | 统一包裹或替换任意条目的外层容器 |
+| conclusionId | `string` | — | 匹配到对应条目后将其抽离为下方结论，其余条目收进过程面板；未匹配时不拆分 |
+| processTitle | `ReactNode` | `'执行过程'` | 过程折叠面板标题（常用于展示耗时，如 `'执行过程 · 3 秒'`） |
+| processExpanded | `boolean` | — | 过程面板受控展开状态 |
+| defaultProcessExpanded | `boolean` | `false` | 过程面板非受控初始展开状态 |
+| onProcessExpandedChange | `(expanded: boolean) => void` | — | 过程面板展开状态变更回调 |
 
 ### MessageContentItem
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| item | `T` | 必填 | 内容对象 |
-| isStreaming | `boolean` | `false` | 当前条目是否正在输出 |
-| isAnswerStreaming | `boolean` | — | 整轮回答是否正在输出 |
-| isLatestContextCompress | `boolean` | — | 是否为最后一条压缩记录，与整轮流式状态共同决定压缩中状态 |
-| renderers | `MessageContentRenderers<T>` | — | 按 type 覆盖或扩展渲染，返回 null 隐藏条目 |
-| renderUnknown | `(props: MessageContentItemRenderProps<T>) => ReactNode` | — | 未识别类型的回退，默认隐藏 |
-| renderContent | `(content: string, isStreaming: boolean) => ReactNode` | — | 接管回答正文 |
-| renderMarkdown | `MessageTextRenderer` | — | 兼容属性，renderContent 优先 |
-| renderText | `MessageTextRenderer` | — | 接管思考正文 |
-| refAnchors | `MessageReferenceAnchor[]` | — | 当前条目的引用编号，`MessageContentList` 会自动按整轮计算并传入 |
-| renderReference | `(anchor: MessageReferenceAnchor) => ReactNode` | — | 接管引用标记渲染（通常组合 `ReferenceAnchor`） |
-| onCopy | `(text: string) => void \| Promise<void>` | — | 接管代码块及工具参数/输出的复制动作 |
-| contentExpandedMap | `Readonly<Record<string, boolean>>` | — | 各内容项的展开状态 |
-| onContentExpandedChange | `(key: string, expanded: boolean) => void` | — | 内容展开变化，key 由 getContentCollapseKey 生成（工具参数/输出为 `${key}_input`、`${key}_output`） |
-| onSubAgentSelect | `(subagent: SubAgent, item: T) => void` | — | 子智能体选择回调 |
-
-`MessageTextRenderer` 为 `(content: string, isStreaming: boolean) => ReactNode`。`MessageContentRenderers<T>` 为按类型名索引的可选渲染函数集合，每个函数接收 `MessageContentItemRenderProps<T>`，即上表中除 `renderers`、`renderUnknown` 外的属性。
-
-默认支持 `THINK_MSG`、`ASSISTANT_MSG`、`TOOL_CALL`、`TOOL_RESPONSE`、`SUBAGENTS`、`CONTEXT_COMPRESS` 和 `ASK_USER_QUESTION`。命令工具（`BASH`、`EXECUTE_SHELL_COMMAND`、`EXECUTE_PYTHON_CODE`）使用 `ToolExecutionCard` 展示参数输入、等待结果、完成与失败详情；MCP 工具显示服务名、工具名和调用状态；其他工具回退为通用 `ToolExecutionCard`，业务图标与中文文案可通过 `renderers` 定制。
+| item | `T` | 必填 | 单条内容对象 |
+| isStreaming | `boolean` | `false` | 当前条目是否处于流式输出中 |
+| isAnswerStreaming | `boolean` | — | 整轮回答是否仍在输出（用于上下文压缩中判断） |
+| isLatestContextCompress | `boolean` | — | 是否为轮次中最后一条压缩块 |
+| renderers | `MessageContentRenderers<T>` | — | 按 `type` 覆盖或扩展渲染器；返回 `null` 隐藏该项 |
+| renderUnknown | `(props: MessageContentItemRenderProps<T>) => ReactNode` | — | 未识别 `type` 时的回退渲染；默认隐藏 |
+| renderContent | `(content: string, isStreaming: boolean) => ReactNode` | — | 接管回答正文渲染 |
+| renderMarkdown | `MessageTextRenderer` | — | 兼容旧属性，优先级低于 `renderContent` |
+| renderText | `MessageTextRenderer` | — | 接管思考文本渲染 |
+| refAnchors | `MessageReferenceAnchor[]` | — | 当前条目的引用编号（列表会自动注入） |
+| renderReference | `(anchor: MessageReferenceAnchor) => ReactNode` | — | 接管引用角标渲染（通常返回 `ReferenceAnchor`） |
+| onCopy | `(text: string) => void \| Promise<void>` | — | 接管代码块与工具详情复制动作 |
+| contentExpandedMap | `Readonly<Record<string, boolean>>` | — | 跨条目展开映射表 |
+| onContentExpandedChange | `(key: string, expanded: boolean) => void` | — | 受控折叠变更回调（使用 `getContentCollapseKey(item)`；旧工具参数/输出分别为 `${key}_input`/`${key}_output`） |
+| onSubAgentSelect | `(subagent: SubAgent, item: T) => void` | — | 点击子智能体卡片回调 |
 
 ### ToolExecutionCard
 
-支持共用展开属性（`expanded`、`defaultExpanded`、`onExpandedChange`）。
+支持共用展开属性。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | icon | `ReactNode` | 必填 | 头部左侧图标 |
 | label | `ReactNode` | 必填 | 头部主标题 |
 | preview | `string` | — | 头部单行摘要，自动取首行并截断至 120 字符 |
-| isRunning | `boolean` | `false` | 运行中对标题启用文字扫光 |
-| failed | `boolean` | `false` | 失败态标记 `data-failed` 并着色标题 |
-| details | `readonly { label: string; value: unknown }[]` | 必填 | 展开区详情列表；均为空时显示 `/` 占位 |
-| onCopy | `(text: string) => void \| Promise<void>` | 浏览器剪贴板及兼容回退 | 接管单项详情复制动作 |
-
-### MessageContentList
-
-继承 `MessageContentItem` 的渲染和展开属性，但不接收 `item`、`isStreaming`、`isAnswerStreaming`、`isLatestContextCompress`、`refAnchors`，这五项由列表计算。
-
-| 属性 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| list | `readonly T[]` | 必填 | 按顺序展示的内容 |
-| streamingAssistantContentId | `string` | — | 当前流式内容的 msg_content_id 或 id |
-| getItemKey | `(item: T) => string` | `getContentKey` | 条目的 React key |
-| renderItem | `(props: MessageContentItemProps<T>, defaultContent: ReactNode) => ReactNode` | — | 包裹或替换任意条目 |
-| conclusionId | `string` | — | 匹配 msg_content_id 或 id 后抽出结论，其余条目进入过程面板；未找到时保持原顺序 |
-| processTitle | `ReactNode` | `'执行过程'` | 过程面板标题 |
-| processExpanded | `boolean` | — | 过程面板受控展开状态 |
-| defaultProcessExpanded | `boolean` | `false` | 过程面板初始展开状态 |
-| onProcessExpandedChange | `(expanded: boolean) => void` | — | 过程展开变化回调 |
-
-流式更新时保留条目的 ID，每次更新同一个条目的累积内容。过程拆分时把已经确定的结论条目 ID 作为 `conclusionId` 传入。需要跨消息或任务保存折叠状态时，将展开映射按轮次存储，并在 `onContentExpandedChange` 中用回传的 key 更新。工具参数和输出使用独立 key，展开参数时不会改变输出面板。
+| isRunning | `boolean` | `false` | 为 `true` 时标题文字显示流式扫光动效 |
+| failed | `boolean` | `false` | 为 `true` 时写入 `data-failed="true"` 并启用错误前景色 |
+| details | `readonly { label: string; value: unknown }[]` | 必填 | 详情片段数组；非字符串对象自动 `JSON.stringify(..., 2)`；全部为空时显示 `/` |
+| onCopy | `(text: string) => void \| Promise<void>` | 浏览器剪贴板及回退 | 接管单段详情右上角的复制按钮动作 |
 
 ### AssistantContent
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| content | `string` | 必填 | 正文，去除首尾空白后为空则隐藏 |
-| isStreaming | `boolean` | `false` | 流式输出状态，传入当前累积的完整正文 |
-| renderContent | `MessageTextRenderer` | — | 整体替换正文渲染 |
-| refAnchors / renderReference / onCopy / overrides | 同 `StreamingMarkdownRenderer` | — | 默认 Markdown 渲染的引用、复制和标签定制属性 |
+| content | `string` | 必填 | 回答正文；`trim()` 为空时返回 `null` |
+| isStreaming | `boolean` | `false` | 流式状态（请始终传入累计后的完整字符串） |
+| renderContent | `MessageTextRenderer` | — | 自定义替换默认 `StreamingMarkdownRenderer` |
+| refAnchors / renderReference / onCopy / overrides | 同 `StreamingMarkdownRenderer` | — | 透传给内置 Markdown 渲染器，见 [Markdown 与引用](/reference/markdown) |
 
 ### ThinkContent
 
@@ -119,48 +140,26 @@ description: 内容分发、正文、思考、工具调用和折叠面板。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| content | `string` | 必填 | 思考正文，默认按流式纯文本渲染 |
-| isStreaming | `boolean` | `false` | 流式输出状态 |
-| title | `ReactNode` | 按流式状态生成 | 默认“正在思考中...”或“已完成思考” |
-| renderContent | `MessageTextRenderer` | — | 替换思考正文渲染 |
-
-### ToolCallMsg（兼容导出）
-
-| 属性 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| label | `ReactNode` | 必填 | 工具名称或状态文案 |
-| detail | `ReactNode` | — | 补充摘要 |
-| status | `string` | — | 工具状态，非流式且非 `'success'` 时显示异常图标 |
-| isStreaming | `boolean` | `false` | 显示执行中状态 |
-| icon | `ReactNode` | 按流式状态生成 | 自定义状态图标 |
-| children | `ReactNode` | — | 状态卡片后的内容（如参数与输出代码块） |
-
-### ToolCallResponse（兼容导出）
-
-支持共用展开属性。
-
-| 属性 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| content | `string` | 必填 | 执行结果，空字符串时隐藏 |
-| title | `ReactNode` | `'执行结果'` | 面板标题 |
-| renderContent | `(content: string) => ReactNode` | — | 自定义结果展示，默认使用 shell 高亮代码面板 |
-| onCopy | `(text: string) => void \| Promise<void>` | 浏览器剪贴板及兼容回退 | 接管结果复制 |
+| content | `string` | 必填 | 思考过程正文 |
+| isStreaming | `boolean` | `false` | 为 `true` 时标题默认显示扫光“正在思考中...” |
+| title | `ReactNode` | 自动按 `isStreaming` 生成 | 自定义折叠标题 |
+| renderContent | `MessageTextRenderer` | — | 替换默认 `StreamingTextRenderer` |
 
 ### ContextCompressContent
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | status | `'unfinished' \| 'compressing' \| 'success' \| 'failed'` | 必填 | 压缩状态 |
-| label | `ReactNode` | 按状态生成 | 自定义文案 |
-| icon | `ReactNode` | 按状态生成 | 自定义图标 |
+| label | `ReactNode` | 按状态生成默认文案 | 自定义状态文本 |
+| icon | `ReactNode` | 按状态生成默认图标 | 自定义状态图标 |
 
 ### AskUserQuestionContent
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| question | `string` | 必填 | 提问内容 |
-| options | `readonly { id: string; text: string }[]` | `[]` | 只读选项 |
-| answer | `{ optionId?: string; userMessage?: string }` | — | 回显已选项和补充回答；两者均为空时隐藏组件 |
+| question | `string` | 必填 | 提问标题 |
+| options | `readonly { id: string; text: string }[]` | `[]` | 选项列表（以只读单选回显） |
+| answer | `{ optionId?: string; userMessage?: string }` | — | 已选选项或自由文本回答；两者均为空时不渲染 |
 
 ### MessageCollapse
 
@@ -168,27 +167,52 @@ description: 内容分发、正文、思考、工具调用和折叠面板。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| title | `ReactNode` | 必填 | 折叠标题 |
-| children | `ReactNode` | — | 折叠正文 |
-| ghost | `boolean` | `true` | 透明无边框样式 |
-| destroyInactivePanel | `boolean` | `false` | 折叠后卸载正文 |
-| arrowPlacement | `'start' \| 'end' \| 'inline'` | `'start'` | 箭头置于开头、末尾或标题文字之后 |
-| extra | `ReactNode` | — | 标题附加操作区域 |
+| title | `ReactNode` | 必填 | 折叠头内容 |
+| children | `ReactNode` | — | 展开体内容 |
+| ghost | `boolean` | `true` | 是否使用透明无边框模式 |
+| destroyInactivePanel | `boolean` | `false` | 收起后是否卸载子节点（长执行过程推荐开启） |
+| arrowPlacement | `'start' \| 'end' \| 'inline'` | `'start'` | 箭头在行首、行尾或紧跟标题文字后 |
+| extra | `ReactNode` | — | 折叠头右侧扩展区域 |
 
 ### TaskCompletedSplit
 
-支持共用展开属性、`ghost` 和 `destroyInactivePanel`，结论始终显示在过程面板之后。
+支持共用展开属性、`ghost` 与 `destroyInactivePanel`，先展示可折叠过程再展示固定结论区。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| title | `ReactNode` | 必填 | 过程面板标题 |
-| process | `ReactNode` | 必填 | 可折叠的过程内容 |
-| conclusion | `ReactNode` | 必填 | 结论内容 |
+| title | `ReactNode` | 必填 | 过程折叠面板标题 |
+| process | `ReactNode` | 必填 | 过程区域（置于 `MessageCollapse` 内） |
+| conclusion | `ReactNode` | 必填 | 结论区域（始终展开显示在过程之后） |
 
-## 自定义内容
+### ToolCallMsg 与 ToolCallResponse（兼容导出）
 
-通过泛型保留附加字段，并以 renderers 扩展类型。
+保留这两个旧组件以兼容依赖它们的外部扩展渲染器：
 
-以下案例同时展示 `renderUnknown` 回退、`conclusionId` 过程与结论拆分，以及通过 `getContentCollapseKey` 初始化并更新受控展开状态。`getContentKey` 用于生成列表条目的 React key。
+| 组件 | 属性 | 说明 |
+| --- | --- | --- |
+| `ToolCallMsg` | `label`（必填）、`detail`、`status`、`isStreaming`、`icon`、`children` | 状态徽章卡片，可把 `children` 放在下方细节区 |
+| `ToolCallResponse` | `content`（必填，空串隐藏）、`title`（默认 `'执行结果'`）、`renderContent`、`onCopy`、共用展开属性 | 折叠面板，默认用 `MarkdownCodeBlock(language="bash")` 展示输出 |
+
+## 辅助函数
+
+从 `@lz19.02/finwork-kit/chat/ui` 导出的两个键值辅助函数，用于让宿主的列表 key 与展开映射 key 与组件内置逻辑完全对齐：
+
+| 函数 | 参数 | 返回值 | 说明 |
+| --- | --- | --- | --- |
+| `getContentKey` | `item: MessageContent` | `string` | 返回 `` `${item.type}_${item.msg_content_id || item.id}` ``，作为列表项默认 React key |
+| `getContentCollapseKey` | `item: MessageContent` | `string` | 返回 `` `${item.id || item.msg_content_id}_${item.type}` ``，与 `MessageContentList` 的 `contentExpandedMap` / `onContentExpandedChange` 保持同规则 |
+
+```tsx | pure
+import { getContentCollapseKey, MessageContentList, type MessageContent } from '@lz19.02/finwork-kit/chat/ui';
+
+// 例如初始化某个工具项默认展开（其他保持折叠）
+const initialExpanded = {
+  [getContentCollapseKey(firstToolItem)]: true,
+};
+```
+
+## 扩展内容与过程拆分完整示例
+
+以下可运行示例同时演示：通过泛型保留业务字段、`renderers` 扩展自定义类型、`renderUnknown` 回退、`conclusionId` 过程/结论拆分，以及 `getContentCollapseKey` 驱动受控展开状态。
 
 <code src="../examples/content-extension.tsx"></code>

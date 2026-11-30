@@ -85,6 +85,18 @@
   box-shadow: 0 0 0 3px @surface, inset 0 0 0 1px @border;
   font-size: 16px;
 
+  &[data-status='success'] {
+    color: @success;
+  }
+
+  &[data-status='error'] {
+    color: @error;
+  }
+
+  &[data-status='timeout'],
+  &[data-status='uncompleted'] {
+    color: @warning;
+  }
 }
 
 .avatar {

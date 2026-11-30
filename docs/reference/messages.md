@@ -1,66 +1,150 @@
 ---
 title: 消息布局
-description: 用户、助手、OPC 协作和系统消息的布局。
+description: 使用 MessageItem、UserMessage、AiMessage 与 SystemMessage 编排多角色对话列表。
 ---
 
 # 消息布局
 
-组合 `MessageItem`、`UserMessage`、`AiMessage` 和 `SystemMessage` 展示不同角色的消息。
-
-协作回答使用 `role="opc_assistant"`，在消息容器中组合 `OpcAnswer`。参见 [OPC 协作对话](/reference/opc)。
+本组组件负责消息列表中的**角色语义与外层排版**：`MessageItem` 提供统一消息容器，`UserMessage`、`AiMessage`、`SystemMessage` 分别承担用户提问、助手回答与系统通知布局。若需展示 OPC 多专家协作回答，请在 `MessageItem(role="opc_assistant")` 内组合 `OpcAnswer`（详见 [OPC 协作对话](/reference/opc)）。
 
 <code src="../examples/message-layout.tsx"></code>
 
-## 组合一条消息
+## 常见组合模式
 
-- 用户消息的正文传给 `content`，附件用 `files={<MessageFileList ... />}`，时间或复制操作放在 `metadata`、`onCopy`。
-- 助手消息把 `MessageContentList` 放进 `children`。正在连接时设置 `connecting`。已经连接、尚在运行时可设置 `processing`。状态来自应用的请求或轮次快照。
-- 同一列表中，用每条消息的稳定 ID 做 React key。普通与 OPC 轮次的状态映射见 [SDK 对接组件](/sdk/components)。
+在实际对话列表中，通常以 `id` 作为 React `key`，按消息角色切换对应内容组件：
+
+```tsx | pure
+import {
+  AiMessage,
+  MessageContentList,
+  MessageFileList,
+  MessageItem,
+  OpcAnswer,
+  SystemMessage,
+  UserMessage,
+} from '@lz19.02/finwork-kit/chat/ui';
+
+function ConversationList({ messages }: { messages: YourMessage[] }) {
+  return (
+    <>
+      {messages.map((msg) => {
+        if (msg.role === 'system') {
+          return (
+            <MessageItem key={msg.id} role="system">
+              <SystemMessage>{msg.text}</SystemMessage>
+            </MessageItem>
+          );
+        }
+
+        if (msg.role === 'user') {
+          return (
+            <MessageItem key={msg.id} role="user">
+              <UserMessage
+                content={msg.text}
+                skillName={msg.skillName}
+                files={<MessageFileList files={msg.files} onPreview={openPreview} />}
+                metadata={msg.createdAt}
+                onCopy={() => copyText(msg.text)}
+              />
+            </MessageItem>
+          );
+        }
+
+        if (msg.role === 'opc_assistant') {
+          return (
+            <MessageItem key={msg.id} role="opc_assistant">
+              <OpcAnswer
+                timeline={msg.timeline}
+                timelineFooter={msg.footerNode}
+                timelineFooterStatus={msg.completionStatus}
+                contentList={msg.contentList}
+                error={msg.error}
+              />
+            </MessageItem>
+          );
+        }
+
+        return (
+          <MessageItem key={msg.id} role="assistant">
+            <AiMessage
+              connecting={msg.connecting}
+              processing={msg.processing}
+              error={msg.error}
+              output={msg.outputNode}
+              footer={msg.footerNode}
+              suggestions={msg.suggestionsNode}
+            >
+              <MessageContentList
+                list={msg.contentList}
+                streamingAssistantContentId={msg.activeContentId}
+              />
+            </AiMessage>
+          </MessageItem>
+        );
+      })}
+    </>
+  );
+}
+```
 
 ## API
 
-以下组件均支持 `className?: string` 和 `style?: CSSProperties`。
+以下四个组件均支持 `className?: string` 和 `style?: CSSProperties`。
 
 ### MessageItem
 
+语义化的 `<article>` 外层容器，会在 DOM 上写入 `data-message-role={role}`，便于测试定位、滚动锚点或外层按角色定制间距。
+
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| role | `'user' \| 'assistant' \| 'opc_assistant' \| 'system'` | 必填 | 消息角色，写入容器的 `data-message-role` |
-| header | `ReactNode` | — | 顶部内容 |
-| children | `ReactNode` | — | 消息正文 |
-| footer | `ReactNode` | — | 底部内容 |
+| role | `'user' \| 'assistant' \| 'opc_assistant' \| 'system'` | 必填 | 消息角色，写入 `data-message-role` |
+| header | `ReactNode` | — | 消息顶部插槽（如时间戳、发送者扩展信息） |
+| children | `ReactNode` | — | 消息主体（放入 `UserMessage` / `AiMessage` / `OpcAnswer` / `SystemMessage`） |
+| footer | `ReactNode` | — | 容器级底部插槽 |
 
 ### UserMessage
 
+负责用户输入气泡、附件预览区、技能 `@` 标签、元信息与复制按钮。内部会通过 `ResizeObserver` 测量正文高度：**超过 `320px` 时自动折叠并显示渐变遮罩与「展开更多 / 收起」按钮**。
+
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| content | `ReactNode` | — | 用户消息正文，超过 320px 时提供折叠入口 |
-| skillName | `string` | — | 正文前的技能名称，自动添加 `@` |
-| files | `ReactNode` | — | 正文前的文件区域 |
-| extra | `ReactNode` | — | 文件区域后的补充内容 |
-| metadata | `ReactNode` | — | 正文后的元信息 |
-| onCopy | `() => void` | — | 提供后显示复制按钮 |
-| expanded | `boolean` | — | 受控展开状态 |
+| content | `ReactNode` | — | 用户消息正文（传入空字符串 `''` 时渲染占位空白；传入 `undefined`/`null` 时隐藏气泡本体） |
+| skillName | `string` | — | 气泡内正文前的技能名称 Tag，自动拼接 `@` 前缀 |
+| files | `ReactNode` | — | 气泡上方文件区域（通常传入 `<MessageFileList />`） |
+| extra | `ReactNode` | — | 文件区域与气泡之间的补充节点 |
+| metadata | `ReactNode` | — | 气泡下方左侧元信息（如发送时间） |
+| onCopy | `() => void` | — | 提供后在气泡下方显示“复制消息”按钮，内部会阻止事件冒泡 |
+| expanded | `boolean` | — | 受控超长折叠展开状态 |
 | defaultExpanded | `boolean` | `false` | 非受控初始展开状态 |
-| onExpandedChange | `(expanded: boolean) => void` | — | 展开状态变化回调 |
+| onExpandedChange | `(expanded: boolean) => void` | — | 展开/收起切换回调 |
 
 ### AiMessage
 
+负责普通智能体回答头部、主体内容区、产出文件与底部状态的优先级编排。
+
+**状态优先级规则**：
+1. **`connecting={true}`**：头部左侧显示加载图标替代 `avatar`，外层标记 `aria-busy="true"`。
+2. **存在 `error`**：底部直接渲染 Ant Design 错误 `Result`（`title="任务发生错误"`、`subTitle={error}`），同时隐藏 `footer` 与 `suggestions`。
+3. **`processing={true}`**（且无 `error`）：将 `footer` 替换为 `processingIndicator`，外层标记 `aria-busy="true"`，`suggestions` 仍正常挂载。
+4. 正常完成（无 `error` 且 `processing={false}`）：依次展示 `children` → `output` → `footer` → `suggestions`。
+
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| title | `ReactNode` | `'FinWork'` | 助手名称 |
-| avatar | `ReactNode` | — | 助手头像，连接中显示加载图标 |
-| connecting | `boolean` | `false` | 是否正在连接 |
-| processing | `boolean` | `false` | 是否正在处理，处理时以指示器替换 footer |
-| processingIndicator | `ReactNode` | 加载图标 | 处理状态指示器 |
-| error | `ReactNode` | — | 错误内容，有值时显示错误区域并隐藏 footer 与 suggestions |
-| children | `ReactNode` | — | 消息正文 |
-| output | `ReactNode` | — | 正文后的输出区域 |
-| footer | `ReactNode` | — | 操作或完成状态区域 |
-| suggestions | `ReactNode` | — | 推荐追问区域 |
+| title | `ReactNode` | `'FinWork'` | 头部助手名称 |
+| avatar | `ReactNode` | — | 头部头像节点（`connecting` 时被加载图标替换） |
+| connecting | `boolean` | `false` | 首包到达前的连接态 |
+| processing | `boolean` | `false` | 流式或任务执行中状态 |
+| processingIndicator | `ReactNode` | `<LoadingOutlined />` | `processing` 为 `true` 时替代 `footer` 的指示器 |
+| error | `ReactNode` | — | 轮次错误描述；有值时展示错误态并隐藏 `footer` 与 `suggestions` |
+| children | `ReactNode` | — | 回答正文区域（通常传入 `MessageContentList` 或 `AssistantContent`） |
+| output | `ReactNode` | — | 正文后的产出文件区（通常传入 `OutputFilesCollapse`） |
+| footer | `ReactNode` | — | 操作栏或完成状态（如 `ChatCompletedResult`、`MessageActions`） |
+| suggestions | `ReactNode` | — | 推荐追问区域（如 `SuggestedQuestions`） |
 
 ### SystemMessage
 
+居中展示的系统提示条。
+
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| children | `ReactNode` | — | 系统提示内容 |
+| children | `ReactNode` | — | 系统通知或分割说明内容 |

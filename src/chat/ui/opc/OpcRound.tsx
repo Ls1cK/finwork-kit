@@ -1,10 +1,12 @@
 import { useId, type ReactNode } from 'react';
-import { InfoCircleOutlined, RightOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, InfoCircleOutlined, RightOutlined,
+} from '@ant-design/icons';
 import { StreamingMarkdownRenderer } from '../markdown/StreamingMarkdownRenderer';
 import { MessageCollapse } from '../message/MessageCollapse';
 import { MessageContentList } from '../message/MessageContentList';
 import type { MessageAppearanceProps, MessageContent } from '../message/types';
-import { OpcAvatar, OpcStatus, type OpcStatusProps } from './OpcIdentity';
+import { OpcAvatar, OpcStatus, type OpcStatusKind, type OpcStatusProps } from './OpcIdentity';
 import styles from './opc.module.less';
 
 export interface OpcExecutionTarget {
@@ -63,9 +65,17 @@ export type OpcTimelineEntry =
       target: OpcExecutionTarget;
     };
 
+const footerStatusIcons: Partial<Record<OpcStatusKind, typeof InfoCircleOutlined>> = {
+  success: CheckCircleOutlined,
+  error: CloseCircleOutlined,
+  timeout: ClockCircleOutlined,
+  uncompleted: ClockCircleOutlined,
+};
+
 export interface OpcTimelineProps extends MessageAppearanceProps {
   timeline: readonly OpcTimelineEntry[];
   timelineFooter?: ReactNode;
+  timelineFooterStatus?: OpcStatusKind;
   onOpenExecution?: (target: OpcExecutionTarget) => void;
 }
 
@@ -82,7 +92,7 @@ export interface OpcRoundProps extends OpcAnswerProps {
 }
 
 export function OpcRound({
-  id, userMessage, timeline, timelineFooter, contentList, error, processing, footer, onOpenExecution, className, style,
+  id, userMessage, timeline, timelineFooter, timelineFooterStatus, contentList, error, processing, footer, onOpenExecution, className, style,
 }: OpcRoundProps) {
   return (
     <section id={id} data-chat-row-id={id} className={`${styles.round} ${className ?? ''}`} style={style}>
@@ -90,6 +100,7 @@ export function OpcRound({
       <OpcAnswer
         timeline={timeline}
         timelineFooter={timelineFooter}
+        timelineFooterStatus={timelineFooterStatus}
         contentList={contentList}
         error={error}
         processing={processing}
@@ -101,7 +112,7 @@ export function OpcRound({
 }
 
 export function OpcAnswer({
-  timeline, timelineFooter, contentList, error, processing, footer, onOpenExecution, className, style,
+  timeline, timelineFooter, timelineFooterStatus, contentList, error, processing, footer, onOpenExecution, className, style,
 }: OpcAnswerProps) {
   const questions = contentList?.filter(({ type }) => type === 'ASK_USER_QUESTION');
   if (
@@ -116,7 +127,12 @@ export function OpcAnswer({
   }
   return (
     <div className={`${styles.answer} ${className ?? ''}`} style={style}>
-      <OpcTimeline timeline={timeline} timelineFooter={timelineFooter} onOpenExecution={onOpenExecution} />
+      <OpcTimeline
+        timeline={timeline}
+        timelineFooter={timelineFooter}
+        timelineFooterStatus={timelineFooterStatus}
+        onOpenExecution={onOpenExecution}
+      />
       {!!questions?.length && <MessageContentList list={questions} />}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {processing != null && <div className={styles.processingIcon}>{processing}</div>}
@@ -125,9 +141,13 @@ export function OpcAnswer({
   );
 }
 
-export function OpcTimeline({ timeline, timelineFooter, onOpenExecution, className, style }: OpcTimelineProps) {
+export function OpcTimeline({
+  timeline, timelineFooter, timelineFooterStatus, onOpenExecution, className, style,
+}: OpcTimelineProps) {
   const promptIdPrefix = useId();
   if (timeline.length === 0 && timelineFooter == null) return null;
+  const statusIcon = timelineFooterStatus ? footerStatusIcons[timelineFooterStatus] : undefined;
+  const FooterIcon = statusIcon ?? InfoCircleOutlined;
   return (
     <ol className={`${styles.events} ${className ?? ''}`} style={style} aria-label="协作时间线" role="list">
       {timeline.map((entry, entryIndex) => (
@@ -256,8 +276,12 @@ export function OpcTimeline({ timeline, timelineFooter, onOpenExecution, classNa
       ))}
       {timelineFooter != null && (
         <li className={styles.event} data-kind="footer">
-          <span className={styles.eventIcon} aria-hidden="true">
-            <InfoCircleOutlined />
+          <span
+            className={styles.eventIcon}
+            data-status={statusIcon ? timelineFooterStatus : undefined}
+            aria-hidden="true"
+          >
+            <FooterIcon />
           </span>
           <div className={styles.eventBody}>{timelineFooter}</div>
         </li>

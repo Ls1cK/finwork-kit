@@ -29,14 +29,14 @@ features:
 <section className="finwork-start">
   <h2>从这里开始</h2>
   <div className="finwork-doc-links">
-    <a href="/guide/introduction"><strong>了解 FinWork Kit</strong><span>公开入口与用途</span></a>
-    <a href="/guide/getting-started"><strong>快速开始</strong><span>安装、依赖与样式配置</span></a>
-    <a href="/reference/overview"><strong>组件</strong><span>组件示例、属性与扩展接口</span></a>
-    <a href="/sdk/overview"><strong>SDK</strong><span>实时归并、历史回放与接入示例</span></a>
+    <a href="/guide/introduction"><strong>了解 FinWork Kit</strong><span>设计边界、公开入口与接入路径</span></a>
+    <a href="/guide/getting-started"><strong>快速开始</strong><span>安装、依赖、主题变量与接入排查</span></a>
+    <a href="/reference/overview"><strong>组件</strong><span>消息、内容、子智能体、文件、OPC 与 Markdown API</span></a>
+    <a href="/sdk/overview"><strong>SDK</strong><span>SSE 实时归并、历史回放与组件适配示例</span></a>
   </div>
 </section>
 
 <aside className="finwork-release-note">
-  <strong>v1.0.0-beta.2</strong>
-  <span>统一 OPC 时间线中团长、任务派发与专家卡片的间距和标题样式。</span>
+  <strong>v1.0.0-beta.4</strong>
+  <span>支持 OPC 时间线页脚状态图标及语义着色，完善命令工具生命周期展示与 Markdown 引用处理。</span>
 </aside>
