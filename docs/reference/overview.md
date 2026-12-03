@@ -60,6 +60,7 @@ MessageItem (role="opc_assistant") 或 OpcRound
 | `MessageItem` | 组件 | 消息外层语义容器：`role`（写入 `data-message-role`）、`header`、`children`、`footer` | [消息布局](/reference/messages) |
 | `UserMessage` | 组件 | 用户消息与超 320px 自动折叠：`content`、`skillName`、`files`、`extra`、`metadata`、`onCopy` | [消息布局](/reference/messages) |
 | `AiMessage` | 组件 | 助手消息壳层：`title`、`avatar`、`connecting`、`processing`、`error`、`children`、`output`、`footer`、`suggestions` | [消息布局](/reference/messages) |
+| `ChatErrorNotice` | 组件 | 统一回答中断错误提示（基于 Ant Design `Alert`）：`title`、`message`、`icon` | [消息布局](/reference/messages) |
 | `SystemMessage` | 组件 | 居中系统提示：`children` | [消息布局](/reference/messages) |
 
 ### 内容分发、折叠与子智能体

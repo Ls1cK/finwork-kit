@@ -69,6 +69,87 @@
 .aiMessage { display: flex; flex-direction: column; gap: 16px; width: 100%; min-width: 0; }
 .aiHeader { display: flex; align-items: center; gap: 8px; color: @primary; font-size: 16px; font-weight: 500; }
 .aiContent { display: flex; flex-direction: column; min-width: 0; }
+
+.chatErrorNotice {
+  &:global([class$="-alert"]),
+  &:global([class*="-alert "]) {
+    align-self: flex-start;
+    align-items: flex-start;
+    padding: 12px 16px;
+    border-color: #edc3c3;
+    border-radius: 12px;
+    background: #fff6f6;
+
+    :global([class$="-alert-icon"]),
+    :global([class*="-alert-icon "]) {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      margin-right: 12px;
+      border-radius: 4px;
+      background: #ffe8e8;
+      color: #b33f41;
+      font-size: 18px;
+    }
+
+    :global([class$="-alert-message"]),
+    :global([class*="-alert-message "]) {
+      margin-bottom: 4px;
+      color: #883838;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+    }
+
+    :global([class$="-alert-description"]),
+    :global([class*="-alert-description "]) {
+      color: @secondary;
+      font-size: 14px;
+      line-height: 20px;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+[dir='rtl'] .chatErrorNotice {
+  &:global([class$="-alert"]),
+  &:global([class*="-alert "]) {
+    :global([class$="-alert-icon"]),
+    :global([class*="-alert-icon "]) {
+      margin-right: 0;
+      margin-left: 12px;
+    }
+  }
+}
+
+@supports (color: color-mix(in srgb, red 50%, white)) {
+  .chatErrorNotice {
+    &:global([class$="-alert"]),
+    &:global([class*="-alert "]) {
+      border-color: color-mix(in srgb, @error 24%, @border);
+      background: color-mix(in srgb, @error 5%, @surface);
+
+      :global([class$="-alert-icon"]),
+      :global([class*="-alert-icon "]) {
+        background: color-mix(in srgb, @error 13%, @surface);
+        color: color-mix(in srgb, @text 35%, @error);
+      }
+
+      :global([class$="-alert-message"]),
+      :global([class*="-alert-message "]) {
+        color: color-mix(in srgb, @text 55%, @error);
+      }
+    }
+  }
+}
+
+.aiContent > * + .chatErrorNotice {
+  margin-top: 8px;
+}
 .systemMessage { margin: 16px 0; text-align: center; font-size: 13px; font-style: italic; }
 .assistantContent { width: 100%; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .thinkContent { color: @secondary; overflow-wrap: break-word; overflow-wrap: anywhere; }

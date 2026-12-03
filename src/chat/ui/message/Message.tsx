@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CopyOutlined, DownOutlined, LoadingOutlined, UpOutlined } from '@ant-design/icons';
-import { Button, Result, Tag } from 'antd';
+import { CloseCircleOutlined, CopyOutlined, DownOutlined, LoadingOutlined, UpOutlined } from '@ant-design/icons';
+import { Alert, Button, Tag } from 'antd';
 import type { MessageAppearanceProps } from './types';
 import styles from './message.module.less';
 
@@ -66,6 +66,38 @@ export const UserMessage = memo(function UserMessage({
   );
 });
 
+export interface ChatErrorNoticeProps extends MessageAppearanceProps {
+  title?: ReactNode;
+  message?: ReactNode;
+  icon?: ReactNode;
+}
+
+export const ChatErrorNotice = memo(function ChatErrorNotice({
+  title = '回答中断',
+  message,
+  icon = <CloseCircleOutlined aria-hidden="true" />,
+  className,
+  style,
+}: ChatErrorNoticeProps) {
+  const description =
+    typeof message === 'string'
+      ? message.trim() || '请重试。'
+      : message == null || message === false
+        ? '请重试。'
+        : message;
+  return (
+    <Alert
+      className={`${styles.chatErrorNotice} ${className ?? ''}`}
+      style={style}
+      type="error"
+      showIcon
+      icon={icon}
+      message={title}
+      description={description}
+    />
+  );
+});
+
 export interface AiMessageProps extends MessageAppearanceProps {
   title?: ReactNode;
   avatar?: ReactNode;
@@ -90,7 +122,7 @@ export const AiMessage = memo(function AiMessage({
       <div className={styles.aiContent}>
         {children}
         {output}
-        {error ? <Result status="error" title="任务发生错误" subTitle={error} /> : (
+        {error ? <ChatErrorNotice message={error} /> : (
           <>{processing ? processingIndicator : footer}{suggestions}</>
         )}
       </div>

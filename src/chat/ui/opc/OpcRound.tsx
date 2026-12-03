@@ -3,6 +3,7 @@ import {
   CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, InfoCircleOutlined, RightOutlined,
 } from '@ant-design/icons';
 import { StreamingMarkdownRenderer } from '../markdown/StreamingMarkdownRenderer';
+import { ChatErrorNotice } from '../message/Message';
 import { MessageCollapse } from '../message/MessageCollapse';
 import { MessageContentList } from '../message/MessageContentList';
 import type { MessageAppearanceProps, MessageContent } from '../message/types';
@@ -81,7 +82,7 @@ export interface OpcTimelineProps extends MessageAppearanceProps {
 
 export interface OpcAnswerProps extends OpcTimelineProps {
   contentList?: readonly MessageContent[];
-  error?: string;
+  error?: ReactNode;
   processing?: ReactNode;
   footer?: ReactNode;
 }
@@ -134,8 +135,8 @@ export function OpcAnswer({
         onOpenExecution={onOpenExecution}
       />
       {!!questions?.length && <MessageContentList list={questions} />}
-      {error && <p className={styles.error} role="alert">{error}</p>}
-      {processing != null && <div className={styles.processingIcon}>{processing}</div>}
+      {error && <ChatErrorNotice message={error} />}
+      {!error && processing != null && <div className={styles.processingIcon}>{processing}</div>}
       {footer != null && <div className={styles.footer}>{footer}</div>}
     </div>
   );

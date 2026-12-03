@@ -20,7 +20,7 @@ const { testCoreSse } = await import('@lz19.02/finwork-kit/chat/core-sse');
 const { testCoreDetail } = await import('@lz19.02/finwork-kit/chat/core-detail');
 const ui = await import('@lz19.02/finwork-kit/chat/ui');
 for (const name of [
-  'MessageItem', 'UserMessage', 'AiMessage', 'SystemMessage', 'MessageContentList',
+  'MessageItem', 'UserMessage', 'AiMessage', 'ChatErrorNotice', 'SystemMessage', 'MessageContentList',
   'MessageContentItem', 'MessageCollapse', 'ThinkContent', 'AssistantContent',
   'ToolCallMsg', 'ToolCallResponse', 'ToolExecutionCard', 'ContextCompressContent', 'AskUserQuestionContent',
   'TaskCompletedSplit', 'MultiSubAgentCard', 'SubAgentListItem', 'MessageActions',

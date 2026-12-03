@@ -1,5 +1,5 @@
-export { MessageItem, UserMessage, AiMessage, SystemMessage } from './Message';
-export type { MessageItemProps, UserMessageProps, AiMessageProps, SystemMessageProps } from './Message';
+export { MessageItem, UserMessage, AiMessage, ChatErrorNotice, SystemMessage } from './Message';
+export type { MessageItemProps, UserMessageProps, AiMessageProps, ChatErrorNoticeProps, SystemMessageProps } from './Message';
 export { MessageContentList } from './MessageContentList';
 export type { MessageContentListProps } from './MessageContentList';
 export { MessageContentItem } from './MessageContentItem';

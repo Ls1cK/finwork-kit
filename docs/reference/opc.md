@@ -63,8 +63,8 @@ import { ChatCompletedResult, OpcAnswer, OutputFilesCollapse } from '@lz19.02/fi
 | timelineFooter | `ReactNode` | — | 插入时间线 `<ol>` 末尾的页脚条目（如完成结果、输出文件卡片） |
 | timelineFooterStatus | `OpcStatusKind` | — | 控制 `timelineFooter` 左侧图标与语义色 |
 | contentList | `readonly MessageContent[]` | — | 公共消息内容；组件仅从中筛选 `ASK_USER_QUESTION` 在时间线下方复用问答回显 |
-| error | `string` | — | 轮次错误文本（以 `role="alert"` 展示） |
-| processing | `ReactNode` | — | 时间线与错误区之后的进行中指示器（按正文列对齐） |
+| error | `ReactNode` | — | 轮次错误内容（通过 `ChatErrorNotice` 左对齐渲染，不附加时间线缩进；有值时自动抑制 `processing` 插槽，`footer` 仍由调用方控制） |
+| processing | `ReactNode` | — | 时间线与错误区之后的进行中指示器（按正文列对齐；存在 `error` 时不渲染） |
 | footer | `ReactNode` | — | 时间线外部共享页脚（如推荐追问 `SuggestedQuestions`） |
 | onOpenExecution | `(target: OpcExecutionTarget) => void` | — | 点击任务或回传状态入口回调；省略时仅作静态状态展示 |
 

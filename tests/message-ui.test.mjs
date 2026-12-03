@@ -114,7 +114,7 @@ test('OPC preserves timeline order and supports reading without execution action
   const result = html(ui.OpcRound, { id: 'round', timeline: opcTimeline, error: '<error>', footer: 'footer' });
   assert.match(result, /id="round" data-chat-row-id="round"/);
   assert.match(result, /data-kind="leader".*正在回复.*data-kind="dispatch".*核对记录.*data-kind="report".*<strong>核对完成<\/strong>/);
-  assert.match(result, /role="alert">&lt;error&gt;.*footer/);
+  assert.match(result, /role="alert"[\s\S]*回答中断[\s\S]*&lt;error&gt;[\s\S]*footer/);
   assert.doesNotMatch(result, /<button/);
   assert.doesNotMatch(html(ui.OpcRound, { timeline: [] }), /协作时间线/);
   const shared = html(ui.MessageItem, {
@@ -123,7 +123,7 @@ test('OPC preserves timeline order and supports reading without execution action
   });
   assert.match(shared, /data-message-role="opc_assistant"/);
   assert.match(shared, /aria-label="协作时间线"/);
-  assert.match(shared, /role="alert">连接异常/);
+  assert.match(shared, /role="alert"[\s\S]*回答中断[\s\S]*连接异常/);
   assert.match(shared, /共享页脚/);
   const questionOnly = html(ui.OpcAnswer, {
     timeline: [],
@@ -367,6 +367,50 @@ test('message shells, files and completion actions are individually usable', () 
   assert.match(completedActionsOnly, />copy<\/button>/);
   assert.doesNotMatch(completedActionsOnly, /<span/);
   assert.equal(html(ui.SuggestedQuestions, { questions: [], onSelect() {} }), '');
+});
+
+test('ChatErrorNotice unifies AiMessage and OpcAnswer error presentation and suppresses OpcAnswer processing', () => {
+  for (const props of [{}, { message: '   ' }, { message: null }, { message: false }]) {
+    const fallback = html(ui.ChatErrorNotice, props);
+    assert.match(fallback, /role="alert"[\s\S]*anticon-close-circle[\s\S]*回答中断[\s\S]*请重试。/);
+  }
+  const custom = html(ui.ChatErrorNotice, {
+    title: '连接已断开',
+    message: h('span', null, '点击重试'),
+    icon: h('span', { 'data-testid': 'err-icon' }),
+  });
+  assert.match(custom, /data-testid="err-icon"[\s\S]*连接已断开[\s\S]*<span>点击重试<\/span>/);
+
+  const prefixed = renderToStaticMarkup(h(ConfigProvider, { prefixCls: 'host' }, h(ui.ChatErrorNotice, { message: '服务异常' })));
+  assert.match(prefixed, /host-alert/);
+  assert.doesNotMatch(prefixed, /ant-alert/);
+
+  const aiErr = html(ui.AiMessage, {
+    error: 'offline',
+    processing: true,
+    output: h('div', null, 'OUTPUT_SENTINEL'),
+    footer: 'FOOTER_SENTINEL',
+    suggestions: 'SUGGESTION_SENTINEL',
+    children: h('p', null, 'BODY_SENTINEL'),
+  });
+  assert.match(aiErr, /BODY_SENTINEL[\s\S]*OUTPUT_SENTINEL[\s\S]*role="alert"[\s\S]*回答中断[\s\S]*offline/);
+  assert.doesNotMatch(aiErr, /ant-result|任务发生错误|正在处理|FOOTER_SENTINEL|SUGGESTION_SENTINEL/);
+
+  const emptyOpcErr = html(ui.OpcAnswer, { timeline: [], error: '专家团服务不可用' });
+  assert.match(emptyOpcErr, /role="alert"[\s\S]*回答中断[\s\S]*专家团服务不可用/);
+
+  const opcErrWithSlots = html(ui.OpcAnswer, {
+    timeline: [],
+    error: '服务不可用',
+    processing: h('span', null, 'PROCESSING_SENTINEL'),
+    footer: h('span', null, 'OPC_FOOTER_SENTINEL'),
+  });
+  assert.match(opcErrWithSlots, /role="alert"[\s\S]*服务不可用[\s\S]*OPC_FOOTER_SENTINEL/);
+  assert.doesNotMatch(opcErrWithSlots, /PROCESSING_SENTINEL/);
+
+  assert.match(kitCss, /\._chatErrorNotice_[^}]*\[class\$=["']?-alert["']?\][^}]*align-self:\s*flex-start/);
+  assert.match(kitCss, /overflow-wrap:\s*anywhere/);
+  assert.match(kitCss, /@supports\s*\(color:\s*color-mix\(in srgb,[^)]*\)\)[\s\S]*color-mix\(in srgb,/);
 });
 
 test('controlled expansion and callbacks work without a Provider', async () => {
