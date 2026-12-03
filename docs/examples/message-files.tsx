@@ -16,7 +16,7 @@ export default function MessageFiles() {
       <MessageFileList files={attachments} onPreview={preview} />
       <h3>产出文件</h3>
       <MessageFileCard file={files[0]} onPreview={preview} onDownload={download} />
-      <SkillOutputCard file={{ fileName: '纪要生成技能.zip' }} isSkillDebugTask onPreview={preview} />
+      <SkillOutputCard file={{ fileName: '纪要生成技能.zip' }} onPreview={preview} />
       <OutputFilesCollapse
         outputFiles={files} packageFile={{ fileName: '本轮文件.zip' }}
         skillFiles={[{ fileId: 'skill', fileName: '纪要生成技能.zip' }]}

@@ -30,12 +30,28 @@ export function MessageFileCard<T extends MessageFile>({
   );
 }
 
-export interface SkillOutputCardProps<T extends MessageFile = MessageFile> extends MessageFileCardProps<T> {
-  isSkillDebugTask?: boolean;
+function toNoExtFileName(fileName?: string): string {
+  if (typeof fileName !== 'string' || !fileName) return '';
+  const extensionIndex = fileName.lastIndexOf('.');
+  return extensionIndex > 0 && extensionIndex < fileName.length - 1
+    ? fileName.slice(0, extensionIndex)
+    : fileName;
 }
 
-export function SkillOutputCard<T extends MessageFile>({ isSkillDebugTask, icon, className, ...props }: SkillOutputCardProps<T>) {
-  return <MessageFileCard {...props} className={`${isSkillDebugTask ? styles.skillDebugOutputCard : ''} ${className ?? ''}`} icon={icon ?? (isSkillDebugTask ? <FolderFilled /> : <FileOutlined />)} />;
+export type SkillOutputCardProps<T extends MessageFile = MessageFile> = MessageFileCardProps<T>;
+
+export function SkillOutputCard<T extends MessageFile>({
+  file, title, icon, className, ...props
+}: SkillOutputCardProps<T>) {
+  return (
+    <MessageFileCard
+      {...props}
+      file={file}
+      title={title ?? toNoExtFileName(file.fileName)}
+      icon={icon ?? <FolderFilled />}
+      className={[styles.skillOutputCard, className].filter(Boolean).join(' ')}
+    />
+  );
 }
 
 export interface MessageFileListProps<T extends MessageFile = MessageFile> extends MessageAppearanceProps {

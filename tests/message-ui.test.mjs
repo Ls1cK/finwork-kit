@@ -341,8 +341,24 @@ test('message shells, files and completion actions are individually usable', () 
   assert.match(html(ui.MessageItem, { role: 'assistant', children: 'body' }), /data-message-role="assistant"/);
   assert.equal(html(ui.OutputFilesCollapse, { outputFiles: [] }), '');
   assert.equal(html(ui.MessageFileList, { files: [] }), '');
-  assert.match(html(ui.OutputFilesCollapse, { outputFiles: [], skillFiles: [{ fileName: 'skill.zip' }] }), /skill.zip/);
-  assert.match(html(ui.SkillOutputCard, { file: { fileName: 'draft.zip' }, actions: h('button', null, 'custom') }), /custom/);
+  const skillCollapse = html(ui.OutputFilesCollapse, { outputFiles: [], skillFiles: [{ fileName: 'skill.zip' }] });
+  assert.match(skillCollapse, /_skillOutputCard_/);
+  assert.match(skillCollapse, /anticon-folder/);
+  assert.match(skillCollapse, /title="skill\.zip">skill<\/span>/);
+  const skillCard = html(ui.SkillOutputCard, { file: { fileName: 'draft.zip' }, actions: h('button', null, 'custom') });
+  assert.match(skillCard, /title="draft\.zip">draft<\/span>[\s\S]*custom/);
+  for (const [fileName, expected] of [
+    ['a.b.zip', 'a.b'],
+    ['.env', '.env'],
+    ['README', 'README'],
+    ['archive.', 'archive.'],
+  ]) {
+    assert.match(html(ui.SkillOutputCard, { file: { fileName } }), new RegExp(`title="${fileName.replace(/\./g, '\\.')}">${expected.replace(/\./g, '\\.')}</span>`));
+  }
+  const explicitSkill = html(ui.SkillOutputCard, { file: { fileName: 'draft.zip' }, title: '自定义标题', icon: h('i', null, 'I') });
+  assert.match(explicitSkill, /<i>I<\/i>[\s\S]*title="draft\.zip">自定义标题<\/span>/);
+  assert.match(kitCss, /\._fileCard_[^>]+>\._actions_[^}]*\{[^}]*flex-shrink:\s*0/);
+  assert.match(kitCss, /\._skillOutputCard_[^}]*\._fileTitle_[^}]*\{[^}]*-webkit-line-clamp:\s*2/);
   assert.match(html(ui.ChatCompletedResult, { status: 'success', message: 'done', usage: ['10 tokens'], actions: h('button', null, 'share') }), /10 tokens/);
   const completedTextOnly = html(ui.ChatCompletedResult, { message: '完成总结', actions: h('button', null, 'copy') });
   assert.match(completedTextOnly, />完成总结<\/span>/);

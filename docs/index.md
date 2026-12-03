@@ -37,6 +37,6 @@ features:
 </section>
 
 <aside className="finwork-release-note">
-  <strong>v1.0.0-beta.4</strong>
-  <span>支持 OPC 时间线页脚状态图标及语义着色，完善命令工具生命周期展示与 Markdown 引用处理。</span>
+  <strong>v1.0.0-beta.5</strong>
+  <span>统一 SkillOutputCard 技能卡片样式与默认去扩展名标题，优化文件卡片操作区防挤压与两行截断布局。</span>
 </aside>

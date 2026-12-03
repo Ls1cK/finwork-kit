@@ -68,11 +68,11 @@ import { MessageFileList, OutputFilesCollapse } from '@lz19.02/finwork-kit/chat/
 
 ### SkillOutputCard
 
-继承 `MessageFileCard` 全部属性，专门用于展示技能压缩包或技能构建目录产物：
+继承 `MessageFileCard` 全部属性，用于统一展示技能压缩包或技能构建目录产物：
 
-| 属性 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| isSkillDebugTask | `boolean` | `false` | 为 `true` 时使用警告色高亮边框，并将默认图标切换为 `<FolderFilled />`（显式传入 `icon` 时仍以传入为准） |
+- 默认应用警告语义色边框与 `32px` `<FolderFilled />` 图标（显式传入 `icon` 时以传入为准）。
+- 未显式传入 `title` 时默认去除最后一个文件扩展名展示（如 `纪要生成技能.zip` 显示为 `纪要生成技能`，标题容器 `title` 属性仍保留完整文件名），长标题允许断行并在超过 2 行时省略。
+- 右侧操作区固定不压缩（`flex-shrink: 0`），长文件名不会挤压预览或下载按钮。
 
 ### OutputFilesCollapse
 

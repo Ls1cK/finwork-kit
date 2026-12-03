@@ -12,7 +12,7 @@ description: 安装 FinWork Kit、配置样式与主题并跑通第一条对话�
 请确认项目的 npm 源可访问目标版本，再安装库包及共享的运行时依赖。
 
 ```bash
-pnpm add @lz19.02/finwork-kit@1.0.0-beta.4
+pnpm add @lz19.02/finwork-kit@1.0.0-beta.5
 ```
 
 ### Peer Dependencies（UI 必需）

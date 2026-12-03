@@ -99,7 +99,7 @@ MessageItem (role="opc_assistant") 或 OpcRound
 | --- | --- | --- | --- |
 | `MessageFileCard<T>` | 组件 | 单文件卡片（预览/下载操作）：`file`、`title`、`icon`、`actions`、`onPreview`、`onDownload`、`downloading` | [文件展示](/reference/files) |
 | `MessageFileList<T>` | 组件 | 横向滚动文件列表：`files`、`label`、`getFileKey`、`renderFile`、`onPreview` | [文件展示](/reference/files) |
-| `SkillOutputCard<T>` | 组件 | 技能产物卡片（支持调试任务高亮）：继承 `MessageFileCard` + `isSkillDebugTask` | [文件展示](/reference/files) |
+| `SkillOutputCard<T>` | 组件 | 技能产物卡片（警告色边框、文件夹图标与默认去扩展名标题）：继承 `MessageFileCard` | [文件展示](/reference/files) |
 | `OutputFilesCollapse<T>` | 组件 | 技能卡片与整轮输出打包卡片：`outputFiles`、`skillFiles`、`packageFile`、`downloading`、`onPreviewAll`、`onPreviewSkill`、`onDownload` | [文件展示](/reference/files) |
 | `MessageActions` | 组件 | 消息底部操作按钮组：`actions`（`active`/`loading`/`disabled`）、`children` | [消息操作](/reference/actions) |
 | `SuggestedQuestions` | 组件 | 推荐追问列表：`questions`、`title`、`disabled`、`onSelect` | [消息操作](/reference/actions) |
