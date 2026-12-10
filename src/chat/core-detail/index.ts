@@ -9,10 +9,15 @@ import { parseDetailFrames, scanDetailFrames, type DetailFrameIssue } from './pa
 export { parseDetailFrames } from './parse.js';
 export type { DetailFrame, DetailFrameIssue, DetailParseResult } from './parse.js';
 
+export type TaskHistoryFileStatus = 'WAITING' | 'FINISH' | 'FAIL';
+
 export interface TaskHistoryFile {
   readonly fileName: string;
   readonly fileId?: string;
   readonly fileSource?: string | null;
+  readonly filePath?: string;
+  readonly createTime?: string;
+  readonly fileStatus?: TaskHistoryFileStatus;
 }
 
 export interface TaskHistoryFeedback {

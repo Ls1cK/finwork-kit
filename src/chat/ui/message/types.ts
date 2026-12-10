@@ -10,9 +10,14 @@ export interface MessageContentExpandedProps {
   onContentExpandedChange?: (key: string, expanded: boolean) => void;
 }
 
+export type MessageFileStatus = 'WAITING' | 'FINISH' | 'FAIL';
+
 export interface MessageFile {
   fileId?: string;
   fileName: string;
+  filePath?: string;
+  createTime?: string;
+  fileStatus?: MessageFileStatus;
 }
 
 export interface SubAgent {
@@ -34,6 +39,7 @@ export interface MessageContent {
   output?: unknown;
   delta?: Readonly<Record<string, unknown>>;
   state?: string;
+  status?: string;
   error?: string;
   stdout?: string;
   stderr?: string;

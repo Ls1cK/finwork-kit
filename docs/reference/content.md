@@ -17,22 +17,24 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 | --- | --- | --- |
 | `THINK_MSG` | `ThinkContent` | 读取 `content`，按 `isStreaming` 控制扫光标题；默认流式纯文本 |
 | `ASSISTANT_MSG` | `AssistantContent` | 读取 `content.trim()`（为空隐藏），默认使用 `StreamingMarkdownRenderer` 并支持引用编号 |
-| `TOOL_CALL` | `ToolExecutionCard` | **命令工具**（`BASH` / `EXECUTE_SHELL_COMMAND` / `EXECUTE_PYTHON_CODE`）按生命周期阶段显示文案并合并 `input`/`delta`/`output`/`stdout`/`stderr`/`returncode`；**MCP 工具**（`mcp__<server>__<tool>`）解析并展示服务名与工具名；其他工具展示工具名、单行摘要与通用状态 |
+| `TOOL_CALL` | `ToolExecutionCard` | **命令工具**（`BASH` / `EXECUTE_SHELL_COMMAND` / `EXECUTE_PYTHON_CODE`）按生命周期阶段显示文案并合并 `input`/`delta`/`output`/`stdout`/`stderr`/`returncode`/`error`；**内置工具**（`READ` / `WRITE` / `EDIT` / `GREP` / `GLOB` / `SKILL` / `TEAMASSIGN` 等）自动匹配中文状态文案与图标；**MCP 工具**（`mcp__<server>__<tool>`）解析并展示服务名与工具名；支持通过 `isToolExecutionFailed` 与 `getToolOutputDetails` 统一展示失败状态与输出详情 |
 | `TOOL_RESPONSE` | `ToolCallResponse` | 兼容独立结果文本展示；仅在 `tool_result_name` 匹配 `Bash` 且 `output` 为非空字符串时默认渲染（命令工具在已合并到 `TOOL_CALL` 后无需单独渲染） |
 | `SUBAGENTS` | `MultiSubAgentCard` | 读取 `subAgentRenderConfig.subAgentList`，点击单项触发 `onSubAgentSelect(subagent, item)` |
 | `CONTEXT_COMPRESS` | `ContextCompressContent` | 根据 `contextCompressStatus`、`isAnswerStreaming`、`isLatestContextCompress` 映射为压缩中/成功/失败/未完成 |
 | `ASK_USER_QUESTION` | `AskUserQuestionContent` | 读取 `question`、`options` 与 `userAnswer`；仅当 `userAnswer` 非空时回显已答卡片 |
 
-### 命令工具 `ToolExecutionCard` 文案与失败判定规则
+### `ToolExecutionCard` 文案与失败判定规则
 
-针对 `BASH`、`EXECUTE_SHELL_COMMAND` 与 `EXECUTE_PYTHON_CODE`（不区分大小写），内置调度如下规则：
+针对命令工具（`BASH`、`EXECUTE_SHELL_COMMAND` 与 `EXECUTE_PYTHON_CODE`，不区分大小写）、内置工具与 MCP 工具，内置调度如下规则：
 
 1. **标题文案**
-   - `EXECUTE_PYTHON_CODE`：`正在输入代码` → `等待执行代码` → `代码执行完成` / `代码执行失败`
-   - `BASH` / `EXECUTE_SHELL_COMMAND`：`正在输入命令` → `等待执行结果` → `命令执行完成` / `命令执行失败`
-2. **阶段判断**：若工具未收到 `responseReceived` 且 `inputComplete`/`inputEnded` 为真且仍在流式，显示「等待执行...」；若参数仍在流式输出且未 `inputComplete`，显示「正在输入...」；收到 `responseReceived` 或退出流式后显示完成/失败。
-3. **失败判定**：`returncode` 为非零数字（如 `1`、`127`）或 `state` 为非 `'success'` / `'completed'` 时，卡片标记 `data-failed="true"` 并采用错误语义色。
-4. **单行预览与详情**：优先取 `delta.command` / `delta.code` / `delta.file_path` / `input` 首字段展示 120 字符单行预览；展开后依次显示非空的 `input`、`output`、`stdout`、`stderr`（若 `stderr` 与 `output` 相同则自动去重）、`error`，全空时占位 `/`。
+   - `EXECUTE_PYTHON_CODE`：`正在输入参数` → `等待执行结果` → `代码执行完成` / `代码执行失败`（代码执行不展示单行代码预览）
+   - `BASH` / `EXECUTE_SHELL_COMMAND`：`正在输入参数` → `等待执行结果` → `命令执行完成` / `命令执行失败`（附带命令单行预览）
+   - **内置工具**（如 `WRITE` / `READ_FILE` / `EDIT` / `GREP` / `GLOB` / `SKILL` / `TEAMASSIGN`）：按运行态/完成态展示中文标签（如 `正在写入文件` → `文件写入完成`）；失败时将末尾「完成」替换为「失败」（如 `文件写入失败`，或 `<工具名>失败`）。
+   - **MCP 工具**：`正在调用 MCP : <server> - <tool>` → `调用 MCP 完成 : <server> - <tool>` / `调用 MCP 失败 : <server> - <tool>`。
+2. **阶段判断**：若工具未收到 `responseReceived` 且 `inputComplete`/`inputEnded` 为真且仍在流式，显示「等待执行结果」；若参数仍在流式输出且未 `inputComplete`，显示「正在输入参数」；收到 `responseReceived` 或失败/退出流式后显示完成/失败。
+3. **失败判定（`isToolExecutionFailed`）**：满足以下任一条件即标记 `data-failed="true"` 并启用错误前景色：`state` / `status`（忽略大小写）为 `error` / `timeout` / `cancelled` / `uncompleted` / `failed`；`error` 字段为非空字符串；或 `returncode`（含 `output.returncode`）为非零整数。
+4. **单行预览与详情（`getToolOutputDetails`）**：命令工具取 `input.command` / `delta.command`；其他工具按工具对应的字段优先读取 `input` 并回退至 `delta`（`file_path` 仅展示文件名），头部使用 CSS 单行省略；展开后依次显示非空的 `input`、`output`、`stdout`、`stderr`、`error`（按输出文本自动去重），全空时占位 `/`。
 
 > 新接入建议直接使用 `ToolExecutionCard`（`MessageContentList` 已默认切换至该卡片）；`ToolCallMsg` 与 `ToolCallResponse` 仍保留导出以兼容既有业务渲染器。
 
@@ -63,7 +65,7 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 | input | `unknown` | 否 | 工具调用完整参数 |
 | output | `unknown` | 否 | 工具执行输出 |
 | delta | `Readonly<Record<string, unknown>>` | 否 | 工具流式参数片段（命令工具用于单行预览与参数回退） |
-| state | `string` | 否 | 工具状态（非流式且非 `'success'`/`'completed'` 视为失败） |
+| state / status | `string` | 否 | 工具状态（`error` / `timeout` / `cancelled` / `uncompleted` / `failed` 视为失败） |
 | error | `string` | 否 | 工具执行错误文本 |
 | stdout / stderr | `string` | 否 | 命令工具标准输出 / 标准错误 |
 | returncode | `number \| string` | 否 | 命令工具退出码，非零数字标记失败 |
@@ -119,7 +121,7 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 | --- | --- | --- | --- |
 | icon | `ReactNode` | 必填 | 头部左侧图标 |
 | label | `ReactNode` | 必填 | 头部主标题 |
-| preview | `string` | — | 头部单行摘要，自动取首行并截断至 120 字符 |
+| preview | `string` | — | 头部单行摘要（`trim()` 后交由单行省略展示） |
 | isRunning | `boolean` | `false` | 为 `true` 时标题文字显示流式扫光动效 |
 | failed | `boolean` | `false` | 为 `true` 时写入 `data-failed="true"` 并启用错误前景色 |
 | details | `readonly { label: string; value: unknown }[]` | 必填 | 详情片段数组；非字符串对象自动 `JSON.stringify(..., 2)`；全部为空时显示 `/` |
@@ -195,12 +197,15 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 
 ## 辅助函数
 
-从 `@lz19.02/finwork-kit/chat/ui` 导出的两个键值辅助函数，用于让宿主的列表 key 与展开映射 key 与组件内置逻辑完全对齐：
+从 `@lz19.02/finwork-kit/chat/ui` 导出的键值与工具详情辅助函数，用于让宿主的列表 key、展开映射 key 及工具状态判定与组件内置逻辑完全对齐：
 
 | 函数 | 参数 | 返回值 | 说明 |
 | --- | --- | --- | --- |
 | `getContentKey` | `item: MessageContent` | `string` | 返回 `` `${item.type}_${item.msg_content_id || item.id}` ``，作为列表项默认 React key |
 | `getContentCollapseKey` | `item: MessageContent` | `string` | 返回 `` `${item.id || item.msg_content_id}_${item.type}` ``，与 `MessageContentList` 的 `contentExpandedMap` / `onContentExpandedChange` 保持同规则 |
+| `isToolExecutionFailed` | `item: MessageContent` | `boolean` | 统一判定工具是否失败（覆盖 `state`/`status`、`error` 与非零 `returncode`） |
+| `getToolOutputDetails` | `item: MessageContent` | `ToolExecutionDetail[]` | 提取并去重工具的 `output` / `stdout` / `stderr` / `error` 详情段 |
+| `formatToolDetail` | `value: unknown` | `string \| undefined` | 将工具参数或输出格式化为字符串（对象自动 `JSON.stringify(..., 2)`） |
 
 ```tsx | pure
 import { getContentCollapseKey, MessageContentList, type MessageContent } from '@lz19.02/finwork-kit/chat/ui';

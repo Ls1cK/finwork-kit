@@ -1,5 +1,22 @@
 import { memo, type ReactNode } from 'react';
-import { ApiOutlined, CodeOutlined, FunctionOutlined, ToolOutlined } from '@ant-design/icons';
+import {
+  ApiOutlined,
+  ClockCircleOutlined,
+  CodeOutlined,
+  EditOutlined,
+  FileAddOutlined,
+  FileSearchOutlined,
+  FileTextOutlined,
+  FunctionOutlined,
+  LineChartOutlined,
+  PictureOutlined,
+  ReadOutlined,
+  ScanOutlined,
+  SearchOutlined,
+  ThunderboltOutlined,
+  ToolOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
 import { getCommandToolName } from '../../core-sse/commandTool';
 import type { MessageReferenceAnchor } from '../markdown/referenceAnchors';
 import {
@@ -7,9 +24,8 @@ import {
   ThinkContent,
 } from './Content';
 import { MultiSubAgentCard } from './SubAgent';
-import {
-  formatToolDetail, ToolExecutionCard, type ToolExecutionDetail,
-} from './ToolExecutionCard';
+import { getToolOutputDetails, isToolExecutionFailed } from './toolExecution';
+import { ToolExecutionCard } from './ToolExecutionCard';
 import {
   getContentCollapseKey, type MessageContent, type MessageContentExpandedProps,
   type MessageTextRenderer, type SubAgent,
@@ -45,6 +61,139 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+const TOOL_CALL_ICONS: Readonly<Record<string, typeof ToolOutlined>> = {
+  EXECUTE_SHELL_COMMAND: CodeOutlined,
+  BASH: CodeOutlined,
+  EXECUTE_PYTHON_CODE: FunctionOutlined,
+  VIEW_TEXT_FILE: FileTextOutlined,
+  READ_FILE: FileTextOutlined,
+  READ: FileTextOutlined,
+  WRITE_TEXT_FILE: FileAddOutlined,
+  WRITE: FileAddOutlined,
+  INSERT_TEXT_FILE: EditOutlined,
+  EDIT_FILE: EditOutlined,
+  EDIT: EditOutlined,
+  CMB_IMAGE_TO_TEXT: ScanOutlined,
+  READ_IMAGE: ScanOutlined,
+  CMB_TEXT_TO_IMAGE: PictureOutlined,
+  DRAW_IMAGE: PictureOutlined,
+  GET_CURRENT_TIME: ClockCircleOutlined,
+  NEWS_SEARCH: ReadOutlined,
+  GET_PRICE_SERIES: LineChartOutlined,
+  GREP_SEARCH: SearchOutlined,
+  GREP: SearchOutlined,
+  GLOB_SEARCH: FileSearchOutlined,
+  GLOB: FileSearchOutlined,
+  SKILL: ThunderboltOutlined,
+  TEAMASSIGN: UserSwitchOutlined,
+};
+
+const TOOL_CALLING_LABEL: Readonly<Record<string, string>> = {
+  EXECUTE_SHELL_COMMAND: '正在执行命令',
+  BASH: '正在执行命令',
+  EXECUTE_PYTHON_CODE: '正在执行代码',
+  VIEW_TEXT_FILE: '正在阅读文件',
+  WRITE_TEXT_FILE: '正在写入文件',
+  INSERT_TEXT_FILE: '正在修改文件',
+  READ: '正在阅读文件',
+  WRITE: '正在写入文件',
+  EDIT: '正在编辑文件',
+  CMB_IMAGE_TO_TEXT: '正在理解图片',
+  CMB_TEXT_TO_IMAGE: '正在生成图片',
+  DRAW_IMAGE: '正在生成图片',
+  READ_IMAGE: '正在阅读图片',
+  GET_CURRENT_TIME: '获取当前时间',
+  NEWS_SEARCH: '正在查询新闻',
+  GET_PRICE_SERIES: '正在获取行情数据',
+  READ_FILE: '正在阅读文件',
+  EDIT_FILE: '正在编辑文件',
+  GREP_SEARCH: '正在搜索内容',
+  GLOB_SEARCH: '正在查找文件',
+  GREP: '正在搜索内容',
+  GLOB: '正在查找文件',
+  SKILL: '正在加载技能',
+  TEAMASSIGN: '正在委派专家',
+};
+
+const TOOL_CALLED_LABEL: Readonly<Record<string, string>> = {
+  EXECUTE_SHELL_COMMAND: '命令执行完成',
+  BASH: '命令执行完成',
+  EXECUTE_PYTHON_CODE: '代码执行完成',
+  VIEW_TEXT_FILE: '文件阅读完成',
+  WRITE_TEXT_FILE: '文件写入完成',
+  INSERT_TEXT_FILE: '文件修改完成',
+  READ: '文件阅读完成',
+  WRITE: '文件写入完成',
+  EDIT: '文件编辑完成',
+  CMB_IMAGE_TO_TEXT: '图片理解完成',
+  CMB_TEXT_TO_IMAGE: '图片生成完成',
+  DRAW_IMAGE: '图片生成完成',
+  READ_IMAGE: '图片阅读完成',
+  GET_CURRENT_TIME: '获取当前时间',
+  NEWS_SEARCH: '查询新闻完成',
+  GET_PRICE_SERIES: '获取行情数据完成',
+  READ_FILE: '文件阅读完成',
+  EDIT_FILE: '文件编辑完成',
+  GREP_SEARCH: '内容搜索完成',
+  GLOB_SEARCH: '文件查找完成',
+  GREP: '内容搜索完成',
+  GLOB: '文件查找完成',
+  SKILL: '技能加载完成',
+  TEAMASSIGN: '委派专家完成',
+};
+
+const TOOL_CALLED_DELTA_KEY: Readonly<Record<string, string | undefined>> = {
+  EXECUTE_SHELL_COMMAND: 'command',
+  BASH: 'command',
+  EXECUTE_PYTHON_CODE: undefined,
+  VIEW_TEXT_FILE: 'file_path',
+  WRITE_TEXT_FILE: 'file_path',
+  INSERT_TEXT_FILE: 'file_path',
+  READ: 'file_path',
+  WRITE: 'file_path',
+  EDIT: 'file_path',
+  CMB_IMAGE_TO_TEXT: 'image_urls',
+  CMB_TEXT_TO_IMAGE: 'file_path',
+  DRAW_IMAGE: 'file_path',
+  READ_IMAGE: 'file_path',
+  GET_CURRENT_TIME: undefined,
+  GET_PRICE_SERIES: undefined,
+  NEWS_SEARCH: 'query',
+  READ_FILE: 'file_path',
+  EDIT_FILE: 'file_path',
+  GREP_SEARCH: 'pattern',
+  GLOB_SEARCH: 'pattern',
+  GREP: 'pattern',
+  GLOB: 'pattern',
+  SKILL: 'skill',
+  TEAMASSIGN: 'member',
+};
+
+function extractMcpParts(name: string): { serverName: string; toolName: string } | null {
+  const prefix = 'mcp__';
+  if (!name.startsWith(prefix)) return null;
+  const rest = name.slice(prefix.length);
+  const sepIndex = rest.indexOf('__');
+  if (sepIndex <= 0 || sepIndex + 2 >= rest.length) return null;
+  return { serverName: rest.slice(0, sepIndex), toolName: rest.slice(sepIndex + 2) };
+}
+
+function isStringOrStringArray(value: unknown): value is string | string[] {
+  return (
+    typeof value === 'string' ||
+    (Array.isArray(value) && value.every((entry): entry is string => typeof entry === 'string'))
+  );
+}
+
+function extractPreviewText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value || undefined;
+  if (Array.isArray(value)) {
+    const joined = value.filter((entry): entry is string => typeof entry === 'string' && entry !== '').join(', ');
+    return joined || undefined;
+  }
+  return undefined;
+}
+
 function renderCommandExecution<T extends MessageContent>({
   item,
   isPython,
@@ -69,57 +218,31 @@ function renderCommandExecution<T extends MessageContent>({
     (typeof inputCommand === 'string' && inputCommand) ||
     (typeof deltaCommand === 'string' && deltaCommand) ||
     undefined;
-  const output = item.output;
-  const outputData = asRecord(output);
-  const exitCode =
-    item.returncode ??
-    (typeof outputData?.returncode === 'number' || typeof outputData?.returncode === 'string'
-      ? outputData.returncode
-      : undefined);
-  const state = item.state;
-  const received = item.type === 'TOOL_RESPONSE' || Boolean(item.responseReceived);
+  const failed = isToolExecutionFailed(item);
+  const finished = failed || item.type === 'TOOL_RESPONSE' || Boolean(item.responseReceived);
   const waiting = Boolean(item.inputComplete || item.inputEnded || input != null);
-  const failed =
-    Boolean(item.error) ||
-    Boolean(state && state !== 'success' && state !== 'completed') ||
-    ((typeof exitCode === 'number' || (typeof exitCode === 'string' && /^-?\d+$/.test(exitCode))) &&
-      Number(exitCode) !== 0);
 
   let label = isPython ? '代码执行' : '命令执行';
-  if (received) label += failed ? '失败' : '完成';
+  if (finished) label += failed ? '失败' : '完成';
   else if (isRunning) label = waiting ? '等待执行结果' : '正在输入参数';
 
   const otherInput =
     fieldCommand && inputData ? Object.entries(inputData).filter(([key]) => key !== field) : undefined;
-  const outputDetails: ToolExecutionDetail[] = [];
-  if (received) {
-    const seen = new Set<string>();
-    for (const [key, val] of [
-      ['output', output],
-      ['stdout', item.stdout],
-      ['stderr', item.stderr],
-      ['error', item.error],
-    ] as const) {
-      const formatted = formatToolDetail(val);
-      if (!formatted || seen.has(formatted)) continue;
-      seen.add(formatted);
-      outputDetails.push({ label: key, value: formatted });
-    }
-  }
 
   return (
     <ToolExecutionCard
       icon={isPython ? <FunctionOutlined aria-hidden="true" /> : <CodeOutlined aria-hidden="true" />}
       label={label}
-      isRunning={isRunning && !received}
-      failed={received && failed}
+      preview={isPython ? undefined : fieldCommand}
+      isRunning={isRunning && !finished}
+      failed={failed}
       details={[
         fieldCommand ? { label: field, value: fieldCommand } : { label: 'input', value: input },
         {
           label: 'input',
           value: otherInput && otherInput.length > 0 ? Object.fromEntries(otherInput) : undefined,
         },
-        ...outputDetails,
+        ...(finished ? getToolOutputDetails(item) : []),
       ]}
       expanded={expanded}
       onExpandedChange={onExpandedChange}
@@ -181,27 +304,51 @@ function MessageContentItemInner<T extends MessageContent>({
       }
       if (item.type !== 'TOOL_CALL' || !item.tool_call_name) return null;
 
-      const rawState = item.state?.trim();
-      const failedStatus = !isStreaming && rawState && rawState !== 'success' ? rawState : undefined;
-      const mcp = /^mcp__(.+?)__(.+)$/.exec(item.tool_call_name);
-      const label = failedStatus
-        ? `${item.tool_call_name} · ${failedStatus}`
+      const toolKey = item.tool_call_name.toUpperCase();
+      const deltaKey = Object.prototype.hasOwnProperty.call(TOOL_CALLED_DELTA_KEY, toolKey)
+        ? TOOL_CALLED_DELTA_KEY[toolKey]
+        : 'file_path';
+      const inputPreview = deltaKey ? asRecord(item.input)?.[deltaKey] : undefined;
+      const previewSource = deltaKey
+        ? (isStringOrStringArray(inputPreview) ? inputPreview : item.delta?.[deltaKey])
+        : undefined;
+      const rawPreview = extractPreviewText(previewSource);
+      const preview =
+        rawPreview && deltaKey === 'file_path'
+          ? rawPreview.split(/[/\\]/).pop()
+          : rawPreview;
+
+      const mcp = extractMcpParts(item.tool_call_name);
+      const ToolIcon = Object.prototype.hasOwnProperty.call(TOOL_CALL_ICONS, toolKey)
+        ? TOOL_CALL_ICONS[toolKey]
         : mcp
-          ? `${isStreaming ? '正在调用 MCP' : '调用 MCP 完成'} : ${mcp[1]} - ${mcp[2]}`
-          : item.tool_call_name;
-      const rawFilePath = item.delta?.file_path ?? asRecord(item.input)?.file_path;
-      const preview = typeof rawFilePath === 'string' ? rawFilePath.split(/[/\\]/).pop() : undefined;
+          ? ApiOutlined
+          : ToolOutlined;
+      const failed = isToolExecutionFailed(item);
+      const running = isStreaming && !failed && !item.responseReceived;
+      const completedLabel = Object.prototype.hasOwnProperty.call(TOOL_CALLED_LABEL, toolKey)
+        ? TOOL_CALLED_LABEL[toolKey]
+        : undefined;
+      let label = (
+        running
+          ? (Object.prototype.hasOwnProperty.call(TOOL_CALLING_LABEL, toolKey) ? TOOL_CALLING_LABEL[toolKey] : undefined)
+          : completedLabel
+      ) || item.tool_call_name;
+      if (mcp) {
+        const action = failed ? '调用 MCP 失败' : running ? '正在调用 MCP' : '调用 MCP 完成';
+        label = `${action} : ${mcp.serverName} - ${mcp.toolName}`;
+      } else if (failed) {
+        label = `${completedLabel?.replace(/完成$/, '') || item.tool_call_name}失败`;
+      }
+
       return (
         <ToolExecutionCard
-          icon={mcp ? <ApiOutlined aria-hidden="true" /> : <ToolOutlined aria-hidden="true" />}
+          icon={<ToolIcon aria-hidden="true" />}
           label={label}
           preview={preview}
-          isRunning={isStreaming}
-          failed={Boolean(failedStatus)}
-          details={[
-            { label: 'input', value: item.input },
-            { label: 'output', value: item.output },
-          ]}
+          isRunning={running}
+          failed={failed}
+          details={[{ label: 'input', value: item.input }, ...getToolOutputDetails(item)]}
           expanded={onContentExpandedChange ? (contentExpandedMap?.[collapseKey] ?? false) : undefined}
           onExpandedChange={onContentExpandedChange
             ? (next) => onContentExpandedChange(collapseKey, next)

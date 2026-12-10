@@ -338,3 +338,59 @@ test('subagent creation lifecycle frames decode as known and do not pollute inne
     assert.deepEqual(group.subAgentContents.s1.contentList.map(({ content }) => content), ['done']);
   }
 });
+
+test('non-command tools merge TOOL_RESPONSE failure fields back to TOOL_CALL while preserving standalone response order', () => {
+  const events = frames([
+    { type: 'TOOL_CALL_START', id: 'write-1', tool_call_name: 'Write' },
+    { type: 'TOOL_CALL', id: 'write-1', delta: { file_path: '/workspace/draft.md' } },
+    { type: 'TOOL_CALL_END', id: 'write-1' },
+    {
+      type: 'TOOL_RESPONSE',
+      id: 'resp-write',
+      tool_call_id: 'write-1',
+      input: { file_path: '/workspace/report.md' },
+      output: { ok: false, returncode: 1 },
+      state: 'error',
+      error: 'Permission denied',
+      stdout: 'out',
+      stderr: 'err',
+      returncode: 1,
+    },
+    { type: 'TOOL_CALL_START', id: 'mcp-1', tool_call_name: 'mcp__docs__search' },
+    { type: 'TOOL_CALL_END', id: 'mcp-1', input: { query: 'finwork' } },
+    { type: 'TOOL_RESPONSE', id: 'resp-mcp', tool_call_id: 'mcp-1', status: 'failed', error: 'timeout' },
+  ]);
+  const result = reduceRound(createOrdinary(), events).state;
+  assert.deepEqual(
+    result.contentList.map(({ type }) => type),
+    ['TOOL_CALL', 'TOOL_RESPONSE', 'TOOL_CALL', 'TOOL_RESPONSE'],
+  );
+  assert.equal(result.contentList[0].tool_call_name, 'WRITE');
+  assert.deepEqual(result.contentList[0].input, { file_path: '/workspace/report.md' });
+  assert.deepEqual(result.contentList[0].output, { ok: false, returncode: 1 });
+  assert.equal(result.contentList[0].state, 'error');
+  assert.equal(result.contentList[0].error, 'Permission denied');
+  assert.equal(result.contentList[0].stdout, 'out');
+  assert.equal(result.contentList[0].stderr, 'err');
+  assert.equal(result.contentList[0].returncode, 1);
+  assert.equal(result.contentList[0].inputComplete, true);
+  assert.equal(result.contentList[0].responseReceived, true);
+
+  assert.equal(result.contentList[2].tool_call_name, 'mcp__docs__search');
+  assert.deepEqual(result.contentList[2].input, { query: 'finwork' });
+  assert.equal(result.contentList[2].state, 'failed');
+  assert.equal(result.contentList[2].error, 'timeout');
+  assert.equal(result.contentList[2].responseReceived, true);
+
+  const subResult = reduceRound(createOrdinary(), frames([
+    { type: 'SUBAGENT_CREATE', id: 'sub-1', delta: { agent_name: 'Editor' } },
+    { type: 'SUBAGENT_TOOL_CALL_START', id: 'sub-write', name: 'Editor', tool_call_name: 'Write' },
+    { type: 'SUBAGENT_TOOL_CALL_END', id: 'sub-write', name: 'Editor', input: { file_path: '/workspace/a.md' } },
+    { type: 'SUBAGENT_TOOL_RESPONSE', id: 'sub-resp', tool_call_id: 'sub-write', name: 'Editor', state: 'error', error: 'Read-only' },
+  ])).state;
+  const subList = subResult.contentList[0].subAgentRenderConfig.subAgentContents['sub-1'].contentList;
+  assert.deepEqual(subList.map(({ type }) => type), ['TOOL_CALL', 'TOOL_RESPONSE']);
+  assert.equal(subList[0].state, 'error');
+  assert.equal(subList[0].error, 'Read-only');
+  assert.equal(subList[0].responseReceived, true);
+});

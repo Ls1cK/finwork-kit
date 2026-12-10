@@ -279,3 +279,42 @@ test('auto kind detection avoids false positives on literal text, detects late O
   assert.deepEqual(autoOpc, explicitOpc);
   assert.equal(autoOpc.rounds[1].state.replies.leader.blocks[0].content.length, 5 + 519);
 });
+
+test('history replay matches live reducers for failed generic tools and preserves extended file metadata', () => {
+  const ordinaryFrames = [
+    { type: 'TOOL_CALL_START', id: 'w1', tool_call_name: 'Write' },
+    { type: 'TOOL_CALL', id: 'w1', delta: { file_path: '/workspace/draft.md' } },
+    { type: 'TOOL_CALL_END', id: 'w1', input: { file_path: '/workspace/report.md' } },
+    { type: 'TOOL_RESPONSE', id: 'r1', tool_call_id: 'w1', state: 'error', error: 'Permission denied' },
+    { type: 'TASK_COMPLETED', status: 'success' },
+  ];
+  const file = Object.freeze({
+    fileId: 'f1',
+    fileName: 'report.md',
+    fileSource: 'OUT-01',
+    filePath: '/workspace/output/report.md',
+    createTime: '2026-12-09 14:30:00',
+    fileStatus: 'FINISH',
+  });
+  const ordinaryReplay = replayTaskRecords([
+    { chatId: 'ord', question: 'Q', answer: answer(ordinaryFrames), files: [file] },
+  ]);
+  assert.deepEqual(ordinaryReplay.issues, []);
+  assert.deepEqual(ordinaryReplay.rounds[0].state, applyStream('ord', 'ordinary', ordinaryFrames));
+  assert.equal(ordinaryReplay.rounds[0].state.contentList[0].error, 'Permission denied');
+  assert.equal(ordinaryReplay.rounds[0].outputFiles[0].filePath, '/workspace/output/report.md');
+  assert.equal(ordinaryReplay.rounds[0].outputFiles[0].createTime, '2026-12-09 14:30:00');
+  assert.equal(ordinaryReplay.rounds[0].outputFiles[0].fileStatus, 'FINISH');
+
+  const opcFrames = [
+    { type: 'OPC_AGENT_REPLY_START', reply_id: 'leader', opc: { agent_id: 'captain', agent_role: 'leader' } },
+    { type: 'TOOL_CALL_START', reply_id: 'leader', id: 'w1', tool_call_name: 'Write' },
+    { type: 'TOOL_CALL_END', reply_id: 'leader', id: 'w1', input: { file_path: '/workspace/report.md' } },
+    { type: 'TOOL_RESPONSE', reply_id: 'leader', id: 'r1', tool_call_id: 'w1', error: 'Permission denied' },
+    { type: 'TASK_COMPLETED', status: 'success' },
+  ];
+  const opcReplay = replayTaskRecords([{ chatId: 'opc', question: 'Q', answer: answer(opcFrames) }]);
+  assert.deepEqual(opcReplay.issues, []);
+  assert.deepEqual(opcReplay.rounds[0].state, applyStream('opc', 'opc', opcFrames));
+  assert.equal(opcReplay.rounds[0].state.replies.leader.blocks[0].error, 'Permission denied');
+});

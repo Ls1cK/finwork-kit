@@ -16,6 +16,9 @@ export default function MessageContents() {
         { id: 'tool', type: 'TOOL_CALL', tool_call_name: 'BASH', state: 'completed',
           inputComplete: true, responseReceived: true, returncode: 0,
           input: { command: 'cat /workspace/meeting-notes.md' }, output: '找到 3 条相关记录。' },
+        { id: 'tool-fail', type: 'TOOL_CALL', tool_call_name: 'WRITE', state: 'error',
+          inputComplete: true, responseReceived: true,
+          input: { file_path: '/workspace/output/report.md' }, error: 'Permission denied' },
         { id: 'agents', type: 'SUBAGENTS', subAgentRenderConfig: { subAgentList: [
           { id: 'summary-agent', description: '纪要助手', prompt: '整理会议纪要中的行动项。' },
         ] } },

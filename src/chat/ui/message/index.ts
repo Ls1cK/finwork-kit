@@ -10,11 +10,12 @@ export { ThinkContent, AssistantContent, ToolCallMsg, ToolCallResponse, ContextC
 export type { ThinkContentProps, AssistantContentProps, ToolCallMsgProps, ToolCallResponseProps, ContextCompressContentProps, ContextCompressDisplayStatus, AskUserQuestionContentProps, TaskCompletedSplitProps } from './Content';
 export { ToolExecutionCard } from './ToolExecutionCard';
 export type { ToolExecutionCardProps, ToolExecutionDetail } from './ToolExecutionCard';
+export { formatToolDetail, isToolExecutionFailed, getToolOutputDetails } from './toolExecution';
 export { MultiSubAgentCard, SubAgentListItem } from './SubAgent';
 export type { MultiSubAgentCardProps, SubAgentListItemProps } from './SubAgent';
 export { MessageActions, SuggestedQuestions, ChatCompletedResult } from './Actions';
 export type { MessageAction, MessageActionsProps, SuggestedQuestionsProps, ChatCompletedResultProps } from './Actions';
 export { MessageFileCard, MessageFileList, SkillOutputCard, OutputFilesCollapse } from './Files';
-export type { MessageFileCardProps, MessageFileListProps, SkillOutputCardProps, OutputFilesCollapseProps } from './Files';
+export type { MessageFileCardProps, MessageFileListProps, SkillOutputCardProps, OutputFilesCollapseProps, OutputFileAction } from './Files';
 export { getContentKey, getContentCollapseKey } from './types';
-export type { MessageAppearanceProps, MessageContentExpandedProps, MessageFile, SubAgent, MessageContent, MessageTextRenderer } from './types';
+export type { MessageAppearanceProps, MessageContentExpandedProps, MessageFile, MessageFileStatus, SubAgent, MessageContent, MessageTextRenderer } from './types';

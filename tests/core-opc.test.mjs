@@ -178,3 +178,47 @@ test('OPC applies the last valid completion frame, ignores invalid ones, and pre
   const withReply = apply(first, member('OPC_AGENT_REPLY_START', 'worker-late', 'worker'));
   assert.ok(withReply.replies['worker-late']);
 });
+
+test('OPC non-command tools retain TOOL_RESPONSE failure fields, input fallback, and stop streaming', () => {
+  const state = apply(createOpc(),
+    member('OPC_AGENT_REPLY_START', 'leader', 'leader'),
+    member('TOOL_CALL_START', 'leader', 'leader', { id: 'w1', tool_call_name: 'Write' }),
+    member('TOOL_CALL', 'leader', 'leader', { id: 'w1', delta: { file_path: '/workspace/draft.md' } }),
+    member('TOOL_CALL_END', 'leader', 'leader', { id: 'w1' }),
+    member('TOOL_RESPONSE', 'leader', 'leader', {
+      id: 'resp-w1',
+      tool_call_id: 'w1',
+      input: { file_path: '/workspace/final.md' },
+      status: 'failed',
+      error: 'Permission denied',
+      stdout: 'out',
+      stderr: 'err',
+      returncode: 2,
+    }),
+    member('TOOL_CALL_START', 'leader', 'leader', { id: 'm1', tool_call_name: 'mcp__docs__search' }),
+    member('TOOL_RESPONSE', 'leader', 'leader', {
+      id: 'resp-m1',
+      tool_call_id: 'm1',
+      state: 'error',
+      error: 'MCP unreachable',
+    }),
+  );
+
+  const writeBlock = state.replies.leader.blocks.find((block) => block.sourceId === 'w1');
+  assert.deepEqual(writeBlock.input, { file_path: '/workspace/final.md' });
+  assert.equal(writeBlock.state, 'failed');
+  assert.equal(writeBlock.error, 'Permission denied');
+  assert.equal(writeBlock.stdout, 'out');
+  assert.equal(writeBlock.stderr, 'err');
+  assert.equal(writeBlock.returncode, 2);
+  assert.equal(writeBlock.inputComplete, true);
+  assert.equal(writeBlock.responseReceived, true);
+  assert.equal(isOpcBlockStreaming(writeBlock), false);
+
+  const mcpBlock = state.replies.leader.blocks.find((block) => block.sourceId === 'm1');
+  assert.equal(mcpBlock.state, 'error');
+  assert.equal(mcpBlock.error, 'MCP unreachable');
+  assert.equal(mcpBlock.inputComplete, true);
+  assert.equal(mcpBlock.responseReceived, true);
+  assert.equal(isOpcBlockStreaming(mcpBlock), false);
+});

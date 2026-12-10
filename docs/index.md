@@ -37,6 +37,6 @@ features:
 </section>
 
 <aside className="finwork-release-note">
-  <strong>v1.0.0-beta.5</strong>
-  <span>统一 SkillOutputCard 技能卡片样式与默认去扩展名标题，优化文件卡片操作区防挤压与两行截断布局。</span>
+  <strong>v1.0.0-beta.7</strong>
+  <span>支持所有工具失败结果关联与统一中文状态展示，升级 OutputFilesCollapse 可折叠文件列表、路径时间格式化及禁用菜单提示，并支持 ChatErrorNotice 与 SkillOutputCard 失败提示。</span>
 </aside>

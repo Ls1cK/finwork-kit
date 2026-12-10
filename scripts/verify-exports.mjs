@@ -22,7 +22,8 @@ const ui = await import('@lz19.02/finwork-kit/chat/ui');
 for (const name of [
   'MessageItem', 'UserMessage', 'AiMessage', 'ChatErrorNotice', 'SystemMessage', 'MessageContentList',
   'MessageContentItem', 'MessageCollapse', 'ThinkContent', 'AssistantContent',
-  'ToolCallMsg', 'ToolCallResponse', 'ToolExecutionCard', 'ContextCompressContent', 'AskUserQuestionContent',
+  'ToolCallMsg', 'ToolCallResponse', 'ToolExecutionCard', 'formatToolDetail', 'isToolExecutionFailed', 'getToolOutputDetails',
+  'ContextCompressContent', 'AskUserQuestionContent',
   'TaskCompletedSplit', 'MultiSubAgentCard', 'SubAgentListItem', 'MessageActions',
   'SuggestedQuestions', 'ChatCompletedResult', 'MessageFileCard', 'MessageFileList',
   'SkillOutputCard', 'OutputFilesCollapse',

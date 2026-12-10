@@ -4,13 +4,12 @@ import { message } from 'antd';
 import { copyToClipboard } from '../markdown/MarkdownCodeBlock';
 import motionStyles from '../runningShine.module.less';
 import { MessageCollapse } from './MessageCollapse';
+import { formatToolDetail, type ToolExecutionDetail } from './toolExecution';
 import type { MessageAppearanceProps } from './types';
 import styles from './toolExecutionCard.module.less';
 
-export interface ToolExecutionDetail {
-  label: string;
-  value: unknown;
-}
+export { formatToolDetail };
+export type { ToolExecutionDetail };
 
 export interface ToolExecutionCardProps extends MessageAppearanceProps {
   icon: ReactNode;
@@ -23,18 +22,6 @@ export interface ToolExecutionCardProps extends MessageAppearanceProps {
   defaultExpanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   onCopy?: (text: string) => void | Promise<void>;
-}
-
-export function formatToolDetail(value: unknown): string | undefined {
-  if (value == null) return undefined;
-  if (typeof value === 'string') return value;
-  try {
-    const serialized = JSON.stringify(value, null, 2);
-    if (serialized !== undefined) return serialized;
-  } catch {
-    // 含循环引用等不可序列化对象时回退为字符串。
-  }
-  return String(value);
 }
 
 export const ToolExecutionCard = memo(function ToolExecutionCard({
@@ -52,9 +39,7 @@ export const ToolExecutionCard = memo(function ToolExecutionCard({
   style,
 }: ToolExecutionCardProps) {
   const available = details.filter(({ value }) => value != null && value !== '');
-  const firstLine = preview?.trimStart().slice(0, 121).split(/\r?\n/, 1)[0];
-  const previewText =
-    firstLine && (firstLine.length > 120 ? `${firstLine.slice(0, 120)}…` : firstLine);
+  const previewText = preview?.trim();
   const titleNode = previewText
     ? typeof label === 'string' || typeof label === 'number'
       ? `${label} ${previewText}`

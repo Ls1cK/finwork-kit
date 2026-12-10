@@ -43,6 +43,9 @@ import { MessageFileList, OutputFilesCollapse } from '@lz19.02/finwork-kit/chat/
 | --- | --- | --- | --- |
 | fileName | `string` | 是 | 文件名 |
 | fileId | `string` | 否 | 唯一文件标识，默认用于列表 React key 生成 |
+| filePath | `string` | 否 | 文件路径；`OutputFilesCollapse` 展示时会自动剥离开头的 `/workspace` 前缀 |
+| createTime | `string` | 否 | 创建时间；`OutputFilesCollapse` 默认格式化为 `MM月DD日 HH:mm`，无法解析时原样展示 |
+| fileStatus | `'WAITING' \| 'FINISH' \| 'FAIL'` | 否 | 文件生成状态 |
 
 ### MessageFileCard
 
@@ -50,6 +53,7 @@ import { MessageFileList, OutputFilesCollapse } from '@lz19.02/finwork-kit/chat/
 | --- | --- | --- | --- |
 | file | `T` | 必填 | 文件对象 |
 | title | `ReactNode` | `file.fileName` | 自定义显示标题 |
+| error | `ReactNode` | — | 标题下方展示的操作失败提示文案（`role="status"`） |
 | icon | `ReactNode` | `<FileOutlined />` | 自定义左侧文件图标 |
 | actions | `ReactNode` | — | 在内置预览/下载按钮之后追加的自定义操作 |
 | onPreview | `(file: T) => void` | — | **提供后才显示**「预览文件」按钮 |
@@ -76,18 +80,30 @@ import { MessageFileList, OutputFilesCollapse } from '@lz19.02/finwork-kit/chat/
 
 ### OutputFilesCollapse
 
-用于集中展示技能文件卡片与“本轮对话所有文件”汇总栏；当 `outputFiles` 与 `skillFiles` **同时为空**时自动返回 `null`。
+用于集中展示技能文件卡片与“本轮对话所有文件”可折叠文件列表面板；当 `outputFiles` 与 `skillFiles` **同时为空**时自动返回 `null`。
+
+- 默认展开面板并展示前 `defaultVisibleCount`（默认 `3`）条文件；超出时底部显示「再显示 N 个文件 / 收起文件」切换按钮。
+- 单行展示文件图标、文件名、剥离 `/workspace` 前缀后的相对路径、创建时间，以及右侧「更多操作（`...`）」下拉菜单（在祖先容器滚动时自动收起浮层）。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| outputFiles | `readonly T[]` | 必填 | 产出文件列表；仅用于判断是否展示汇总卡片（> 0 时展示） |
+| outputFiles | `readonly T[]` | 必填 | 产出文件列表（> 0 时展示可折叠面板） |
 | skillFiles | `readonly T[]` | `[]` | 技能产出文件列表，逐张渲染为 `SkillOutputCard` |
-| packageFile | `T` | — | 整轮打包文件对象；仅在**同时提供 `packageFile` 与 `onDownload`** 时显示汇总栏“下载所有文件”按钮 |
-| downloading | `boolean` | `false` | 透传给技能卡片及汇总下载按钮的 loading 状态 |
-| title | `ReactNode` | `'本轮对话所有文件'` | 汇总卡片标题 |
-| getFileKey | `(file: T) => string` | `file.fileId ?? file.fileName` | 技能文件卡片唯一 key |
+| packageFile | `T` | — | 整轮打包文件对象；仅在**同时提供 `packageFile` 与 `onDownload`** 时显示面板头部“下载所有文件”按钮 |
+| downloading | `boolean` | `false` | 透传给技能卡片、单行下载菜单及头部打包下载按钮的 loading 状态 |
+| title | `ReactNode` | `'本轮对话所有文件'` | 面板头部标题 |
+| expanded | `boolean` | — | 面板受控展开状态 |
+| defaultExpanded | `boolean` | `true` | 面板非受控初始展开状态 |
+| onExpandedChange | `(expanded: boolean) => void` | — | 面板展开/收起状态变更回调 |
+| defaultVisibleCount | `number` | `3` | 折叠超出条目前默认展示的文件数量 |
+| getFileKey | `(file: T) => string` | `file.fileId ?? file.fileName` | 技能卡片与文件行唯一 key |
 | renderSkill | `(file: T, index: number) => ReactNode` | — | 自定义替换单个技能文件渲染 |
-| onPreviewAll | `() => void` | — | 点击汇总栏“查看所有文件”回调 |
+| renderFile | `(file: T, index: number) => ReactNode` | — | 自定义替换单个产出文件行渲染 |
+| renderFileIcon | `(file: T) => ReactNode` | `<FileOutlined />` | 自定义单行文件图标 |
+| formatFileTime | `(createTime: string \| undefined, file: T) => ReactNode` | 内置 `MM月DD日 HH:mm` | 自定义单行时间格式化 |
+| getFileActions | `(file: T) => readonly OutputFileAction<T>[] \| undefined` | — | 追加单行「更多操作」下拉菜单项（含 `key`、`label`、`disabled`、`disabledReason`、`onClick(file)`；提供 `disabledReason` 时自动禁用并悬浮提示原因） |
+| onPreviewAll | `() => void` | — | 点击面板头部“查看所有文件”回调 |
+| onPreviewFile | `(file: T) => void` | — | 点击或键盘激活单个文件行时的预览回调 |
 | onPreviewSkill | `(file: T) => void` | — | 透传给默认技能卡片的预览回调 |
-| onDownload | `(file: T) => void` | — | 技能卡片及汇总打包文件的统一下载回调（回调入参为具体被点击的 `file` 或 `packageFile`） |
+| onDownload | `(file: T) => void` | — | 技能卡片、单行菜单「下载」及头部打包文件的统一下载回调（回调入参为具体被点击的 `file` 或 `packageFile`） |
 | children | `ReactNode` | — | 置于输出文件区末尾的补充内容 |

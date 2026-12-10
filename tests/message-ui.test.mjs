@@ -357,6 +357,13 @@ test('message shells, files and completion actions are individually usable', () 
   }
   const explicitSkill = html(ui.SkillOutputCard, { file: { fileName: 'draft.zip' }, title: '自定义标题', icon: h('i', null, 'I') });
   assert.match(explicitSkill, /<i>I<\/i>[\s\S]*title="draft\.zip">自定义标题<\/span>/);
+  const failedSkill = html(ui.SkillOutputCard, {
+    file: { fileName: 'draft.zip' },
+    error: '同步技能库失败',
+    actions: h('button', null, 'retry'),
+  });
+  assert.match(failedSkill, /title="draft\.zip">draft<\/span>[\s\S]*role="status">同步技能库失败<\/div>[\s\S]*retry/);
+  assert.doesNotMatch(html(ui.SkillOutputCard, { file: { fileName: 'draft.zip' }, error: '' }), /role="status"/);
   assert.match(kitCss, /\._fileCard_[^>]+>\._actions_[^}]*\{[^}]*flex-shrink:\s*0/);
   assert.match(kitCss, /\._skillOutputCard_[^}]*\._fileTitle_[^}]*\{[^}]*-webkit-line-clamp:\s*2/);
   assert.match(html(ui.ChatCompletedResult, { status: 'success', message: 'done', usage: ['10 tokens'], actions: h('button', null, 'share') }), /10 tokens/);
@@ -408,6 +415,7 @@ test('ChatErrorNotice unifies AiMessage and OpcAnswer error presentation and sup
   assert.match(opcErrWithSlots, /role="alert"[\s\S]*服务不可用[\s\S]*OPC_FOOTER_SENTINEL/);
   assert.doesNotMatch(opcErrWithSlots, /PROCESSING_SENTINEL/);
 
+  assert.match(kitCss, /\._chatErrorNotice_[^}]*\[class\$=["']?-alert["']?\][^}]*width:\s*100%/);
   assert.match(kitCss, /\._chatErrorNotice_[^}]*\[class\$=["']?-alert["']?\][^}]*align-self:\s*flex-start/);
   assert.match(kitCss, /overflow-wrap:\s*anywhere/);
   assert.match(kitCss, /@supports\s*\(color:\s*color-mix\(in srgb,[^)]*\)\)[\s\S]*color-mix\(in srgb,/);
@@ -662,9 +670,8 @@ test('MessageContentList renders tool details, failed status and reference cards
     },
   ];
   const toolMarkup = html(ui.MessageContentList, { list: toolList });
-  assert.match(toolMarkup, /WRITE_TEXT_FILE/);
-  assert.match(toolMarkup, /out\.md/);
-  assert.match(toolMarkup, /READ_FILE · error/);
+  assert.match(toolMarkup, /文件写入完成 out\.md/);
+  assert.match(toolMarkup, /文件阅读失败/);
   assert.match(toolMarkup, /data-failed="true"/);
   const incrementalTools = html(ui.MessageContentList, {
     list: [
@@ -902,18 +909,18 @@ test('MessageContentList renders tool details, failed status and reference cards
   }
 });
 
-test('ToolExecutionCard and command lifecycle rendering support truncation, empty details, failure and copy', async () => {
+test('ToolExecutionCard and command lifecycle rendering support preview trimming, empty details, failure and copy', async () => {
   const longPreview = `${'a'.repeat(130)}\nsecond line`;
-  const truncated = html(ui.ToolExecutionCard, {
+  const trimmedCard = html(ui.ToolExecutionCard, {
     icon: h('span', null, 'I'),
     label: '读取文件',
-    preview: longPreview,
+    preview: `  ${longPreview}  `,
     isRunning: true,
     details: [],
   });
-  assert.match(truncated, new RegExp(`读取文件 ${'a'.repeat(120)}…`));
-  assert.doesNotMatch(truncated, /second line/);
-  assert.match(truncated, /thinkShine/);
+  assert.match(trimmedCard, new RegExp(`读取文件 ${'a'.repeat(130)}\\nsecond line<`));
+  assert.doesNotMatch(trimmedCard, /…/);
+  assert.match(trimmedCard, /thinkShine/);
 
   const emptyExpanded = html(ui.ToolExecutionCard, {
     icon: h('span', null, 'I'),
@@ -927,7 +934,7 @@ test('ToolExecutionCard and command lifecycle rendering support truncation, empt
     list: [{ id: 'c1', type: 'TOOL_CALL', tool_call_name: 'BASH', inputComplete: true, input: { command: 'ls' } }],
     streamingAssistantContentId: 'other',
   });
-  assert.match(waiting, /等待执行结果/);
+  assert.match(waiting, /等待执行结果 ls/);
 
   const done = html(ui.MessageContentList, {
     list: [{
@@ -935,7 +942,7 @@ test('ToolExecutionCard and command lifecycle rendering support truncation, empt
       inputComplete: true, responseReceived: true, returncode: 0, input: { command: 'pwd' }, output: '/app',
     }],
   });
-  assert.match(done, /命令执行完成/);
+  assert.match(done, /命令执行完成 pwd/);
   assert.doesNotMatch(done, /data-failed="true"/);
 
   const failedPy = html(ui.MessageContentList, {
@@ -948,8 +955,66 @@ test('ToolExecutionCard and command lifecycle rendering support truncation, empt
     onContentExpandedChange() {},
   });
   assert.match(failedPy, /代码执行失败/);
+  assert.doesNotMatch(failedPy, /代码执行失败 1\/0/);
   assert.match(failedPy, /data-failed="true"/);
   assert.equal((failedPy.match(/ZeroDivisionError/g) ?? []).length, 1);
+
+  assert.equal(ui.isToolExecutionFailed({ id: 'ok', type: 'TOOL_CALL', state: 'Completed', returncode: 0 }), false);
+  assert.equal(ui.isToolExecutionFailed({ id: 'ok2', type: 'TOOL_CALL', status: 'SUCCESS' }), false);
+  assert.equal(ui.isToolExecutionFailed({ id: 'f1', type: 'TOOL_CALL', status: 'FAILED' }), true);
+  assert.equal(ui.isToolExecutionFailed({ id: 'f2', type: 'TOOL_CALL', returncode: '2' }), true);
+  assert.equal(ui.isToolExecutionFailed({ id: 'f3', type: 'TOOL_CALL', output: { returncode: 1 } }), true);
+  assert.equal(ui.isToolExecutionFailed({ id: 'f4', type: 'TOOL_CALL', error: 'Denied' }), true);
+  assert.deepEqual(
+    ui.getToolOutputDetails({
+      id: 'd1',
+      type: 'TOOL_CALL',
+      output: 'same',
+      stdout: 'same',
+      stderr: 'err-only',
+      error: 'err-only',
+    }),
+    [
+      { label: 'output', value: 'same' },
+      { label: 'stderr', value: 'err-only' },
+    ],
+  );
+
+  const failedToolsMarkup = html(ui.MessageContentList, {
+    list: [
+      {
+        id: 'w1',
+        type: 'TOOL_CALL',
+        tool_call_name: 'Write',
+        delta: { file_path: '/workspace/draft.md' },
+        input: { file_path: '/workspace/report.md' },
+        state: 'error',
+        error: 'Permission denied',
+      },
+      {
+        id: 'm1',
+        type: 'TOOL_CALL',
+        tool_call_name: 'mcp__server__tool',
+        input: { file_path: '/workspace/a.txt' },
+        status: 'timeout',
+        output: 'Timed out',
+      },
+      {
+        id: 'custom1',
+        type: 'TOOL_CALL',
+        tool_call_name: 'CUSTOMTOOL',
+        error: 'Unknown failure',
+      },
+    ],
+    contentExpandedMap: { w1_TOOL_CALL: true },
+    onContentExpandedChange() {},
+  });
+  assert.match(failedToolsMarkup, /文件写入失败 report\.md/);
+  assert.doesNotMatch(failedToolsMarkup, /draft\.md/);
+  assert.match(failedToolsMarkup, /aria-label="error"[^>]*>Permission denied</);
+  assert.match(failedToolsMarkup, /调用 MCP 失败 : server - tool a\.txt/);
+  assert.match(failedToolsMarkup, /CUSTOMTOOL失败/);
+  assert.equal((failedToolsMarkup.match(/data-failed="true"/g) ?? []).length, 3);
 
   const window = new Window();
   const globals = {
@@ -1134,4 +1199,180 @@ test('OPC status background and running shine provide fallbacks without unprotec
   assert.doesNotMatch(kitCss, /@supports\s*\(\s*background-clip:\s*text\s*\)/);
   assert.doesNotMatch(kitCss, /\b(?:inset|margin|padding)-(?:block|inline)(?:-(?:start|end))?\s*:/);
   assert.doesNotMatch(kitCss, /[^{}]*:hover[^{}]*,[^{}]*:focus-visible|[^{}]*:focus-visible[^{}]*,[^{}]*:hover/);
+});
+
+test('OutputFilesCollapse supports inline file list, path/time formatting, collapse, actions and scroll-close', async () => {
+  const sampleFiles = [
+    { fileId: 'f1', fileName: 'a.md', filePath: '/workspace/output/a.md', createTime: '2026-12-09 14:05:00' },
+    { fileId: 'f2', fileName: 'b.md', filePath: '/workspace', createTime: 'not-a-date' },
+    { fileId: 'f3', fileName: 'c.md', filePath: '/workspace/' },
+    { fileId: 'f4', fileName: 'd.md', filePath: '/workspace-v2/d.md', createTime: '2026-12-09 09:30:00' },
+    { fileId: 'f5', fileName: 'e.md', filePath: 'workspace/nested/e.md' },
+  ];
+
+  const staticHtml = html(ui.OutputFilesCollapse, {
+    outputFiles: sampleFiles,
+    formatFileTime: (time, file) => (file.fileId === 'f3' ? '刚刚' : time),
+    renderFileIcon: (file) => h('i', { 'data-file-icon': file.fileId }),
+  });
+  assert.match(staticHtml, /本轮对话所有文件/);
+  assert.match(staticHtml, /\/output\/a\.md/);
+  assert.match(staticHtml, /data-file-icon="f1"/);
+  assert.match(staticHtml, />刚刚</);
+  assert.match(staticHtml, /再显示 2 个文件/);
+  assert.doesNotMatch(staticHtml, />d\.md</);
+  assert.doesNotMatch(staticHtml, /role="button"/);
+
+  const defaultTimeHtml = html(ui.OutputFilesCollapse, {
+    outputFiles: sampleFiles.slice(0, 2),
+  });
+  assert.match(defaultTimeHtml, /12月09日 14:05/);
+  assert.match(defaultTimeHtml, /not-a-date/);
+  assert.doesNotMatch(defaultTimeHtml, /title="\/workspace"/);
+  assert.doesNotMatch(defaultTimeHtml, /再显示/);
+
+  const window = new Window();
+  const openedChannels = [];
+  const NativeMessageChannel = globalThis.MessageChannel;
+  class TrackedMessageChannel extends NativeMessageChannel {
+    constructor() {
+      super();
+      openedChannels.push(this);
+    }
+  }
+  const globals = {
+    window, document: window.document, navigator: window.navigator,
+    HTMLElement: window.HTMLElement, Element: window.Element, SVGElement: window.SVGElement,
+    Node: window.Node, ShadowRoot: window.ShadowRoot, Event: window.Event,
+    MessageChannel: TrackedMessageChannel,
+    getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const originals = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const scrollHost = document.createElement('div');
+  const container = document.createElement('div');
+  scrollHost.append(container);
+  document.body.append(scrollHost);
+  const root = createRoot(container);
+  const click = async (element) => { assert.ok(element); await act(async () => element.click()); };
+
+  try {
+    const previewed = [];
+    const downloaded = [];
+    const shared = [];
+    const synced = [];
+    const expandedEvents = [];
+
+    const renderPanel = (extra = {}) =>
+      h(ui.OutputFilesCollapse, {
+        outputFiles: sampleFiles,
+        packageFile: { fileId: 'pkg', fileName: 'all.zip' },
+        onPreviewAll: () => previewed.push('ALL'),
+        onPreviewFile: (file) => previewed.push(file.fileId),
+        onDownload: (file) => downloaded.push(file.fileId),
+        getFileActions: (file) => [
+          { key: 'share', label: '分享', onClick: (target) => shared.push(target.fileId) },
+          {
+            key: 'sync',
+            label: '同步知识库',
+            disabledReason: file.fileId === 'f2' ? '不支持当前格式同步知识库' : undefined,
+            onClick: (target) => synced.push(target.fileId),
+          },
+        ],
+        onExpandedChange: (next) => expandedEvents.push(next),
+        ...extra,
+      });
+
+    await act(async () => root.render(renderPanel()));
+
+    const rows = () => [...container.querySelectorAll('[role="button"][tabindex="0"]')];
+    assert.equal(rows().length, 3);
+    assert.equal(rows()[1].textContent, 'b.mdnot-a-date');
+    assert.equal(rows()[2].textContent, 'c.md');
+
+    const moreToggle = [...container.querySelectorAll('button')].find((btn) =>
+      btn.textContent?.includes('再显示 2 个文件'),
+    );
+    await click(moreToggle);
+    assert.equal(rows().length, 5);
+    assert.match(rows()[3].textContent, /\/workspace-v2\/d\.md/);
+    assert.match(rows()[4].textContent, /\/nested\/e\.md/);
+    assert.match(container.textContent, /收起文件/);
+
+    await click(rows()[0]);
+    await act(async () =>
+      rows()[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    );
+    assert.deepEqual(previewed, ['f1', 'f2']);
+
+    const moreBtn = rows()[0].querySelector('[aria-label="更多操作"]');
+    await click(moreBtn);
+    const shareItem = [...document.querySelectorAll('.ant-dropdown-menu-item')].find((el) =>
+      el.textContent?.includes('分享'),
+    );
+    assert.ok(shareItem);
+    await click(shareItem);
+    assert.deepEqual(shared, ['f1']);
+    assert.deepEqual(previewed, ['f1', 'f2']);
+
+    await click(rows()[0].querySelector('[aria-label="更多操作"]'));
+    const downloadItem = [...document.querySelectorAll('.ant-dropdown-menu-item')].find((el) =>
+      el.textContent?.includes('下载'),
+    );
+    assert.ok(downloadItem);
+    await click(downloadItem);
+    assert.deepEqual(downloaded, ['f1']);
+    assert.deepEqual(previewed, ['f1', 'f2']);
+
+    await click(rows()[1].querySelector('[aria-label="更多操作"]'));
+    const openDropdowns = [...document.querySelectorAll('.ant-dropdown:not(.ant-dropdown-hidden)')];
+    const secondMenu = openDropdowns[openDropdowns.length - 1];
+    assert.ok(secondMenu);
+    const disabledSyncItem = [...secondMenu.querySelectorAll('.ant-dropdown-menu-item')].find((el) =>
+      el.textContent?.includes('同步知识库'),
+    );
+    assert.ok(disabledSyncItem);
+    assert.equal(disabledSyncItem.getAttribute('aria-disabled'), 'true');
+    const disabledSyncLabel = disabledSyncItem.querySelector('[class*="outputFileActionLabel"]');
+    assert.ok(disabledSyncLabel);
+    await act(async () => {
+      disabledSyncLabel.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
+    });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });
+    assert.match(document.body.textContent ?? '', /不支持当前格式同步知识库/);
+    await click(disabledSyncLabel);
+    await click(disabledSyncItem);
+    assert.deepEqual(synced, []);
+    assert.deepEqual(previewed, ['f1', 'f2']);
+
+    await click(rows()[0].querySelector('[aria-label="更多操作"]'));
+    const dropdownEl = document.querySelector('.ant-dropdown');
+    assert.ok(dropdownEl && !dropdownEl.classList.contains('ant-dropdown-hidden'));
+    await act(async () => {
+      scrollHost.dispatchEvent(new window.Event('scroll', { bubbles: false }));
+    });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    assert.ok(document.querySelector('.ant-dropdown-hidden'));
+
+    const headerToggle = container.querySelector('button[aria-expanded]');
+    assert.equal(headerToggle.getAttribute('aria-expanded'), 'true');
+    await click(headerToggle);
+    assert.equal(headerToggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(rows().length, 0);
+    assert.deepEqual(expandedEvents, [false]);
+  } finally {
+    await act(async () => root.unmount());
+    for (const channel of openedChannels) {
+      channel.port1.close();
+      channel.port2.close();
+    }
+    await window.happyDOM.close();
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
 });

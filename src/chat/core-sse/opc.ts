@@ -1,5 +1,4 @@
 import { readAnswerMetadata, readQuestionUpdate, readUserAnswerUpdate, sameFields, type AnswerMetadata, type AnswerQuestionBlock } from './answer.js';
-import { getCommandToolName } from './commandTool.js';
 import {
   asRecord,
   isRoundTerminalStatus,
@@ -380,7 +379,9 @@ function updateTool<T extends CoreContentBlock>(
 
   const toolName = readId(frame.tool_call_name) ?? previous?.tool_call_name ?? readId(frame.tool_result_name);
   const delta = isResponse ? previous?.delta : (asRecord(frame.delta) ?? previous?.delta);
-  const input = isResponse ? previous?.input : (frame.input !== undefined ? frame.input : previous?.input);
+  const input = isResponse
+    ? (previous?.input !== undefined ? previous.input : frame.input)
+    : (frame.input !== undefined ? frame.input : previous?.input);
   const output = frame.output !== undefined ? frame.output : previous?.output;
   const isTeamAssign = toolName?.toUpperCase() === 'TEAMASSIGN';
   const finalInput = type === 'TOOL_CALL_END' && isTeamAssign && reply.role === 'leader' && !assignment
@@ -390,16 +391,13 @@ function updateTool<T extends CoreContentBlock>(
   const status = assignment || dispatchMember
     ? 'success'
     : (readId(frame.state) ?? readId(frame.status) ?? previous?.state);
-  const isCommand = Boolean(getCommandToolName(toolName));
   const inputEnded = type === 'TOOL_CALL_END' ? true : previous?.inputEnded;
-  const inputComplete = type === 'TOOL_CALL_END' || (isCommand && isResponse) ? true : previous?.inputComplete;
+  const inputComplete = type === 'TOOL_CALL_END' || isResponse ? true : previous?.inputComplete;
   const responseReceived = isResponse ? true : previous?.responseReceived;
-  const returncode = isCommand
-    ? (readNumber(frame.returncode) ?? readString(frame.returncode) ?? previous?.returncode)
-    : previous?.returncode;
-  const stdout = isCommand ? (readString(frame.stdout) ?? previous?.stdout) : previous?.stdout;
-  const stderr = isCommand ? (readString(frame.stderr) ?? previous?.stderr) : previous?.stderr;
-  const error = isCommand ? (readString(frame.error) ?? previous?.error) : previous?.error;
+  const returncode = readNumber(frame.returncode) ?? readString(frame.returncode) ?? previous?.returncode;
+  const stdout = readString(frame.stdout) ?? previous?.stdout;
+  const stderr = readString(frame.stderr) ?? previous?.stderr;
+  const error = readString(frame.error) ?? previous?.error;
 
   const changed = !previous ||
     previous.tool_call_name !== toolName ||

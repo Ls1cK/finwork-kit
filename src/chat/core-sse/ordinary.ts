@@ -37,7 +37,7 @@ export interface OrdinaryBlock extends CoreContentBlock {
   readonly tool_call_id?: string;
   readonly delta?: Readonly<Record<string, unknown>>;
   readonly input?: unknown;
-  readonly output?: string;
+  readonly output?: unknown;
   readonly state?: string;
   readonly error?: string;
   readonly stdout?: string;
@@ -77,7 +77,7 @@ function readToolFields(frame: WireFrame) {
     ...defined('tool_call_id', readId(frame.tool_call_id)),
     ...defined('delta', asRecord(frame.delta)),
     ...defined('input', frame.input),
-    ...defined('output', readString(frame.output)),
+    ...defined('output', frame.output),
     ...defined('state', readString(frame.state) ?? readString(frame.status)),
     ...defined('error', readString(frame.error)),
     ...defined('stdout', readString(frame.stdout)),
@@ -230,7 +230,7 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
   const nextId = (type: string, sourceId?: string) =>
     JSON.stringify([state.roundKey, type, sourceId ?? null, state.contentList.length]);
 
-  const mergeCommandFrame = ({ frame, source }: FrameEvent): boolean => {
+  const mergeToolFrame = ({ frame, source }: FrameEvent): boolean => {
     if (frame.type !== 'TOOL_CALL_END' && frame.type !== 'TOOL_RESPONSE') return false;
     const isResponse = frame.type === 'TOOL_RESPONSE';
     const targetId = isResponse
@@ -244,9 +244,10 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
         (item.sourceId === targetId || item.tool_call_id === targetId || item.id === targetId),
     );
     const previous = index >= 0 ? (state.contentList[index] as OrdinaryBlock) : undefined;
-    const name = getCommandToolName(previous?.tool_call_name ?? frame.tool_call_name ?? frame.tool_result_name);
-    if (!name) return false;
-    if (isResponse && !previous) return true;
+    const rawToolName = previous?.tool_call_name ?? toolName(frame.tool_call_name);
+    const command = getCommandToolName(rawToolName ?? frame.tool_result_name);
+    if (isResponse && !previous) return Boolean(command);
+    if (!isResponse && !previous && !(command ?? rawToolName)) return false;
 
     const frameId = readId(frame.id);
     const id = previous?.id ?? nextId('TOOL_CALL', targetId);
@@ -258,11 +259,16 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
       sourceId: previous?.sourceId ?? frameId ?? targetId,
       ...defined('lifecycleManaged', previous?.lifecycleManaged ?? (!isResponse ? (true as const) : undefined)),
       ...defined('name', previous?.name ?? readId(frame.name)),
-      tool_call_name: name,
+      tool_call_name: command ?? rawToolName,
       ...defined('tool_call_id', previous?.tool_call_id ?? readId(frame.tool_call_id)),
       ...defined('delta', isResponse ? previous?.delta : (asRecord(frame.delta) ?? previous?.delta)),
-      ...defined('input', isResponse ? previous?.input : (frame.input !== undefined ? frame.input : previous?.input)),
-      ...defined('output', readString(frame.output) ?? previous?.output),
+      ...defined(
+        'input',
+        isResponse
+          ? (previous?.input !== undefined ? previous.input : frame.input)
+          : (frame.input !== undefined ? frame.input : previous?.input),
+      ),
+      ...defined('output', frame.output !== undefined ? frame.output : previous?.output),
       ...defined('stdout', readString(frame.stdout) ?? previous?.stdout),
       ...defined('stderr', readString(frame.stderr) ?? previous?.stderr),
       ...defined('returncode', returncode),
@@ -282,12 +288,13 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
         const activeIds = Object.values(state.lifecycle);
         activate(activeIds[activeIds.length - 1]);
       }
+      return true;
     }
-    return true;
+    return Boolean(command);
   };
 
   const mergeContent = (event: FrameEvent) => {
-    if (mergeCommandFrame(event)) return;
+    if (mergeToolFrame(event)) return;
     const { frame, source, text } = event;
     const { type, phase } = getLifecycle(frame.type);
     const sourceId = readId(frame.id);

@@ -73,6 +73,7 @@
 .chatErrorNotice {
   &:global([class$="-alert"]),
   &:global([class*="-alert "]) {
+    width: 100%;
     align-self: flex-start;
     align-items: flex-start;
     padding: 12px 16px;
@@ -450,7 +451,9 @@
   > .actions { flex-shrink: 0; }
 }
 .fileIcon { color: @primary; font-size: 24px; }
-.fileTitle { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
+.fileContent { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fileTitle { min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
+.fileError { color: @secondary; font-size: 12px; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .fileList { display: flex; gap: 12px; max-width: 100%; overflow-x: auto; padding: 2px; }
 .fileList > .fileCard {
   flex: 0 0 auto;
@@ -466,6 +469,178 @@
 .outputFiles { display: flex; flex-direction: column; gap: 24px; margin-bottom: 24px; }
 .allOutputFiles { width: 100%; background: @hover; }
 .allOutputFiles:hover { border-color: @border; }
+.outputFilesPanel {
+  width: 100%;
+  background: @surface;
+  border: 1px solid @border;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.outputFilesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: @subtle-bg;
+}
+.outputFilesHeaderExpanded {
+  border-bottom: 1px solid @border-light;
+}
+.outputFilesHeaderToggle {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: @text;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+
+  &:hover .outputFilesChevron {
+    color: @secondary;
+  }
+}
+.outputFilesChevron {
+  font-size: 11px;
+  color: @tertiary;
+  transition: transform 0.2s ease, color 0.15s ease;
+  margin-left: 4px;
+}
+.outputFilesChevronCollapsed {
+  transform: rotate(-90deg);
+}
+.outputFilesHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+
+  :global([class$="-btn"]) :global(.anticon),
+  :global([class*="-btn "]) :global(.anticon) {
+    color: @secondary;
+  }
+}
+.outputFileRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  transition: background-color 0.15s ease;
+
+  &[role='button'] {
+    cursor: pointer;
+  }
+
+  &:hover {
+    background: @light;
+
+    .outputFileMoreBtn {
+      color: @secondary;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid @border-dark;
+    outline-offset: -2px;
+  }
+}
+.outputFileMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.outputFileIcon {
+  font-size: 17px;
+  flex: none;
+  color: @secondary;
+  display: inline-flex;
+  align-items: center;
+}
+.outputFileName {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: @text;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outputFilePath {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 13px;
+  color: @tertiary;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outputFileMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.outputFileTime {
+  font-size: 13px;
+  line-height: 22px;
+  color: @tertiary;
+  white-space: nowrap;
+}
+.outputFileMoreBtn {
+  &:global([class$="-btn"]),
+  &:global([class*="-btn "]) {
+    color: @tertiary;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    :global(.anticon) {
+      font-size: 18px;
+    }
+
+    &:hover {
+      color: @text;
+    }
+  }
+}
+.outputFileActionLabel {
+  display: inline-block;
+  width: 100%;
+}
+.outputFilesMoreToggle {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid @border-light;
+  background: transparent;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: @secondary;
+  font-size: 14px;
+  line-height: 22px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    color: @text;
+    background: @light;
+  }
+}
 .skillOutputCard {
   width: 100%;
   border-color: @warning;
