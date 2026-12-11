@@ -44,7 +44,7 @@ SDK 由 `@lz19.02/finwork-kit/chat/core-sse` 与 `@lz19.02/finwork-kit/chat/core
 - **返回值**：
   - 成功：`{ ok: true, event }`（标准帧 `FrameEvent` 或自定义块 `CustomContentEvent`）。
   - 失败：`{ ok: false, issue: { code: 'invalid_json' | 'invalid_frame' | 'unknown_frame', frameType? } }`。
-- **校验规则**：缺少合法 `type` 会返回 `invalid_frame`；`TASK_COMPLETED` 若缺少合法终态（`'success' | 'uncompleted' | 'cancelled' | 'timeout' | 'error'`）同样返回 `invalid_frame` 而不会覆盖轮次终态。
+- **校验规则**：缺少合法 `type` 会返回 `invalid_frame`；`TASK_COMPLETED` 若缺失或包含非标准 `status` 不再报 `invalid_frame`，而是正常解码并在归并时归一化为 `'uncompleted'`（保留 `message` 与 `durationSeconds`，后续 `TASK_COMPLETED` 按到达顺序覆写前置终态）。`WORKER_` 前缀仅允许 worker 回复内内容/工具帧，`SUBAGENT_` 前缀仅允许子智能体支持帧；越界前缀帧会返回 `unknown_frame` 或交由 `mapCustomFrame` 拦截。
 
 ### 3. `reduceRound`
 
@@ -126,7 +126,7 @@ SDK 由 `@lz19.02/finwork-kit/chat/core-sse` 与 `@lz19.02/finwork-kit/chat/core
 
 - **签名**：`replayTaskRecords<T = never, TFile = TaskHistoryFile>(records: readonly TaskHistoryRecord<TFile>[], options?: ReplayTaskRecordsOptions<T>): ReplayedTaskRecords<T, TFile>`
 - **选项**：
-  - `kind?: 'ordinary' | 'opc'`：已知任务类型时建议显式传入（如后台仅落了一帧启动文案尚无完整 OPC 握手帧的进行中任务）；省略时当任意记录包含合法的 `OPC_AGENT_REPLY_START` 帧（含 `reply_id` 与合法 `leader`/`worker` 的 `opc.agent_id`）自动判定 `'opc'`，否则 `'ordinary'`。
+  - `kind?: 'ordinary' | 'opc'`：已知任务类型时建议显式传入（如后台仅落了一帧启动文案尚无完整 OPC 握手帧的进行中任务）；省略时按 `records` 顺序对每轮前 8 帧执行短路探测——命中 `OPC_AGENT_REPLY_START/END`、`OPC_TEAM_SUMMARY`、`WORKER_*`、`opc.run_id/agent_id` 或含 `专家团`/`opc` 的 `STATUS` 帧即判为 `'opc'`，先命中普通消息/子智能体帧则短路为 `'ordinary'`，单轮未知继续下一轮，全未知回退 `'ordinary'`。
   - `mapCustomFrame`：与 `decodeFrame` 复用同一自定义扩展映射。
 - **返回值**：`{ kind, rounds, issues }`，其中每个 `round` 包含：
   - `chatId`、`question`、`createTime`、`skillName`（`skillName || skillCode`）、`feedback`、`state`
@@ -291,6 +291,8 @@ const next = result.ok ? reduceRound(round, [result.event]).state : round;
 ---
 
 ## 支持的标准协议帧速查
+
+`chat/core-sse` 同步导出协议常量单一事实源供宿主与扩展逻辑复用：`CHAT_FRAME_TYPE`、`CHAT_BLOCK_TYPE`、`OPC_WORKER_FRAME_PREFIX`、`SUBAGENT_FRAME_PREFIX`、`OPC_TEAM_ASSIGN_TOOL`、`OPC_AGENT_ROLE`、`ROUND_TERMINAL_STATUSES`、`OPC_REPLY_TERMINAL_STATUSES`、`TASK_FILE_SOURCE`。
 
 | 分类 | 帧 `type` |
 | --- | --- |

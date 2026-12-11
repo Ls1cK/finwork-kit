@@ -1,4 +1,5 @@
 import {
+  CHAT_FRAME_TYPE, OPC_WORKER_FRAME_PREFIX, SUBAGENT_FRAME_PREFIX, TASK_FILE_SOURCE,
   createRound, decodeFrame, reduceRound,
   type CoreContentBlock, type DecodeFrameOptions, type FrameIssue,
   type RoundEvent, type RoundKind, type RoundState, type WireFrame,
@@ -79,26 +80,85 @@ export interface ReplayedTaskRecords<T extends CoreContentBlock = never, TFile e
 }
 
 const REPLAY_BATCH_SIZE = 512;
+const MAX_OPC_PROBE_FRAMES = 8;
+const OPC_STATUS_MESSAGE_RE = /专家团|\bopc\b/i;
 
-function isOpcReplyStartData(data: Record<string, unknown>): boolean {
-  if (data.type !== 'OPC_AGENT_REPLY_START' || !readId(data.reply_id)) return false;
-  const opc = asRecord(data.opc);
-  return Boolean(readId(opc?.agent_id) && (opc?.agent_role === 'leader' || opc?.agent_role === 'worker'));
+const OPC_SIGNAL_FRAME_TYPES = new Set<string>([
+  CHAT_FRAME_TYPE.OPC_AGENT_REPLY_START,
+  CHAT_FRAME_TYPE.OPC_AGENT_REPLY_END,
+  CHAT_FRAME_TYPE.OPC_TEAM_SUMMARY,
+]);
+
+const ORDINARY_EARLY_EXIT_TYPES = new Set<string>([
+  CHAT_FRAME_TYPE.THINK_MSG,
+  CHAT_FRAME_TYPE.THINK_MSG_START,
+  CHAT_FRAME_TYPE.THINK_MSG_END,
+  CHAT_FRAME_TYPE.ASSISTANT_MSG,
+  CHAT_FRAME_TYPE.ASSISTANT_MSG_START,
+  CHAT_FRAME_TYPE.ASSISTANT_MSG_END,
+  CHAT_FRAME_TYPE.TOOL_CALL,
+  CHAT_FRAME_TYPE.TOOL_CALL_START,
+  CHAT_FRAME_TYPE.TOOL_CALL_END,
+  CHAT_FRAME_TYPE.TOOL_RESPONSE,
+  CHAT_FRAME_TYPE.ASK_USER_QUESTION,
+  CHAT_FRAME_TYPE.CONTEXT_COMPRESSING,
+  CHAT_FRAME_TYPE.CONTEXT_COMPRESSED,
+  CHAT_FRAME_TYPE.CONTEXT_COMPRESSED_FAILED,
+  CHAT_FRAME_TYPE.CONTEXT_COMPRESSION_FAILED,
+]);
+
+type RecordAnswerMode = 'opc' | 'ordinary' | 'unknown';
+
+function detectRecordAnswerMode(answer: unknown): RecordAnswerMode {
+  if (typeof answer !== 'string' || !answer.trim()) return 'unknown';
+
+  let mode: RecordAnswerMode = 'unknown';
+  let scannedFrames = 0;
+
+  scanDetailFrames(answer, (rawJson) => {
+    scannedFrames += 1;
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawJson);
+    } catch {
+      return scannedFrames >= MAX_OPC_PROBE_FRAMES;
+    }
+
+    const data = asRecord(parsedJson);
+    const type = data && Object.prototype.hasOwnProperty.call(data, 'type') ? readId(data.type) : undefined;
+    if (!data || !type) {
+      return scannedFrames >= MAX_OPC_PROBE_FRAMES;
+    }
+
+    const opc = asRecord(data.opc);
+    const hasOpcMeta = Boolean(readId(opc?.run_id) || readId(opc?.agent_id));
+    const isOpcFrameType = OPC_SIGNAL_FRAME_TYPES.has(type) || type.startsWith(OPC_WORKER_FRAME_PREFIX);
+    const isOpcStartStatus =
+      type === CHAT_FRAME_TYPE.STATUS && OPC_STATUS_MESSAGE_RE.test(readString(data.message) ?? '');
+
+    if (isOpcFrameType || hasOpcMeta || isOpcStartStatus) {
+      mode = 'opc';
+      return true;
+    }
+
+    if (ORDINARY_EARLY_EXIT_TYPES.has(type) || type.startsWith(SUBAGENT_FRAME_PREFIX)) {
+      mode = 'ordinary';
+      return true;
+    }
+
+    return scannedFrames >= MAX_OPC_PROBE_FRAMES;
+  });
+
+  return mode;
 }
 
-function hasOpcReplyStart(answer?: string | null): boolean {
-  if (typeof answer !== 'string' || (!answer.includes('OPC_AGENT_REPLY_START') && !answer.includes('\\u'))) {
-    return false;
+function hasOpcTaskRecords(records: readonly TaskHistoryRecord[]): boolean {
+  for (const record of records) {
+    const mode = detectRecordAnswerMode(record?.answer);
+    if (mode === 'opc') return true;
+    if (mode === 'ordinary') return false;
   }
-  return scanDetailFrames(answer, (rawJson) => {
-    if (!rawJson.includes('OPC_AGENT_REPLY_START') && !rawJson.includes('\\u')) return false;
-    try {
-      const data = asRecord(JSON.parse(rawJson));
-      return Boolean(data && isOpcReplyStartData(data));
-    } catch {
-      return false;
-    }
-  });
+  return false;
 }
 
 function appendUserAnswers<T extends CoreContentBlock>(
@@ -107,7 +167,7 @@ function appendUserAnswers<T extends CoreContentBlock>(
 ): void {
   const seen = new Set<string>();
   for (const answer of record.chatAnswerList ?? []) {
-    if (answer?.chatId !== record.chatId || answer.chunkType !== 'ASK_USER_QUESTION') continue;
+    if (answer?.chatId !== record.chatId || answer.chunkType !== CHAT_FRAME_TYPE.ASK_USER_QUESTION) continue;
     const sourceId = readId(answer.chunkId);
     if (!sourceId || seen.has(sourceId)) continue;
     seen.add(sourceId);
@@ -122,7 +182,7 @@ export function replayTaskRecords<T extends CoreContentBlock = never, TFile exte
   records: readonly TaskHistoryRecord<TFile>[],
   options: ReplayTaskRecordsOptions<T> = {},
 ): ReplayedTaskRecords<T, TFile> {
-  const kind = options.kind ?? (records.some((record) => hasOpcReplyStart(record.answer)) ? 'opc' : 'ordinary');
+  const kind = options.kind ?? (hasOpcTaskRecords(records) ? 'opc' : 'ordinary');
   const issues: TaskHistoryIssue[] = [];
   const decodeOptions: DecodeFrameOptions<T> = { source: 'history', mapCustomFrame: options.mapCustomFrame };
 
@@ -171,10 +231,12 @@ export function replayTaskRecords<T extends CoreContentBlock = never, TFile exte
       skillName: skillName || skillCode || undefined,
       feedback,
       files,
-      uploadFiles: files.filter((file) => file?.fileSource === 'IN-01' || file?.fileSource === 'OUT-06'),
-      outputFiles: files.filter((file) => file?.fileSource === 'OUT-01'),
-      outputPkgFiles: files.filter((file) => file?.fileSource === 'OUT-02'),
-      outputSkillPkgFiles: files.filter((file) => file?.fileSource === 'OUT-03'),
+      uploadFiles: files.filter(
+        (file) => file?.fileSource === TASK_FILE_SOURCE.UPLOAD || file?.fileSource === TASK_FILE_SOURCE.OUT_BROWSER,
+      ),
+      outputFiles: files.filter((file) => file?.fileSource === TASK_FILE_SOURCE.OUT),
+      outputPkgFiles: files.filter((file) => file?.fileSource === TASK_FILE_SOURCE.OUT_PKG),
+      outputSkillPkgFiles: files.filter((file) => file?.fileSource === TASK_FILE_SOURCE.OUT_SKILL_PKG),
       state,
     };
   });

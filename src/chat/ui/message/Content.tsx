@@ -1,8 +1,9 @@
 import { memo, type ReactNode } from 'react';
 import { CheckCircleOutlined, CloseCircleOutlined, ExclamationCircleOutlined, HourglassOutlined, LoadingOutlined } from '@ant-design/icons';
-import { Divider, Input, Radio } from 'antd';
+import { Divider } from 'antd';
 import { MessageCollapse, type MessageCollapseProps } from './MessageCollapse';
 import type { MessageAppearanceProps, MessageTextRenderer } from './types';
+import { UserQuestionAnswerPreview } from './UserQuestionInput';
 import motionStyles from '../runningShine.module.less';
 import styles from './message.module.less';
 import { StreamingMarkdownRenderer, StreamingTextRenderer, type StreamingMarkdownRendererProps } from '../markdown/StreamingMarkdownRenderer';
@@ -153,23 +154,21 @@ export interface AskUserQuestionContentProps extends MessageAppearanceProps {
   question: string;
   options?: readonly { id: string; text: string }[];
   answer?: { optionId?: string; userMessage?: string };
+  sendIcon?: ReactNode;
 }
 
 export const AskUserQuestionContent = memo(function AskUserQuestionContent({
-  question, options = [], answer, className, style,
+  question, options = [], answer, sendIcon, className, style,
 }: AskUserQuestionContentProps) {
-  const userMessage = answer?.userMessage?.trim();
-  if (!answer?.optionId && !userMessage) return null;
   return (
-    <section className={`${styles.questionPreview} ${className ?? ''}`} style={style} aria-label={question}>
-      <div className={styles.questionTitle}>{question}</div>
-      <div className={styles.questionOptions}>
-        {options.map((option) => (
-          <Radio key={option.id} checked={answer?.optionId === option.id} disabled>{option.text}</Radio>
-        ))}
-      </div>
-      {userMessage && <div className={styles.questionAnswer}><Input value={userMessage} disabled aria-label="补充回答" /></div>}
-    </section>
+    <UserQuestionAnswerPreview
+      question={question}
+      options={options}
+      answer={answer}
+      sendIcon={sendIcon}
+      className={className}
+      style={style}
+    />
   );
 });
 

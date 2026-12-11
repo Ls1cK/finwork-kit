@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react';
 import {
   CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, InfoCircleOutlined, RightOutlined,
 } from '@ant-design/icons';
+import { CHAT_BLOCK_TYPE } from '../../core-sse/constants';
 import { StreamingMarkdownRenderer } from '../markdown/StreamingMarkdownRenderer';
 import { ChatErrorNotice } from '../message/Message';
 import { MessageCollapse } from '../message/MessageCollapse';
@@ -82,6 +83,7 @@ export interface OpcTimelineProps extends MessageAppearanceProps {
 
 export interface OpcAnswerProps extends OpcTimelineProps {
   contentList?: readonly MessageContent[];
+  sendIcon?: ReactNode;
   error?: ReactNode;
   processing?: ReactNode;
   footer?: ReactNode;
@@ -93,7 +95,7 @@ export interface OpcRoundProps extends OpcAnswerProps {
 }
 
 export function OpcRound({
-  id, userMessage, timeline, timelineFooter, timelineFooterStatus, contentList, error, processing, footer, onOpenExecution, className, style,
+  id, userMessage, timeline, timelineFooter, timelineFooterStatus, contentList, sendIcon, error, processing, footer, onOpenExecution, className, style,
 }: OpcRoundProps) {
   return (
     <section id={id} data-chat-row-id={id} className={`${styles.round} ${className ?? ''}`} style={style}>
@@ -103,6 +105,7 @@ export function OpcRound({
         timelineFooter={timelineFooter}
         timelineFooterStatus={timelineFooterStatus}
         contentList={contentList}
+        sendIcon={sendIcon}
         error={error}
         processing={processing}
         footer={footer}
@@ -113,9 +116,9 @@ export function OpcRound({
 }
 
 export function OpcAnswer({
-  timeline, timelineFooter, timelineFooterStatus, contentList, error, processing, footer, onOpenExecution, className, style,
+  timeline, timelineFooter, timelineFooterStatus, contentList, sendIcon, error, processing, footer, onOpenExecution, className, style,
 }: OpcAnswerProps) {
-  const questions = contentList?.filter(({ type }) => type === 'ASK_USER_QUESTION');
+  const questions = contentList?.filter(({ type }) => type === CHAT_BLOCK_TYPE.ASK_USER_QUESTION);
   if (
     !timeline.length &&
     timelineFooter == null &&
@@ -134,7 +137,7 @@ export function OpcAnswer({
         timelineFooterStatus={timelineFooterStatus}
         onOpenExecution={onOpenExecution}
       />
-      {!!questions?.length && <MessageContentList list={questions} />}
+      {!!questions?.length && <MessageContentList list={questions} sendIcon={sendIcon} />}
       {error && <ChatErrorNotice message={error} />}
       {!error && processing != null && <div className={styles.processingIcon}>{processing}</div>}
       {footer != null && <div className={styles.footer}>{footer}</div>}

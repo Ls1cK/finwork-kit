@@ -63,6 +63,7 @@ import { ChatCompletedResult, OpcAnswer, OutputFilesCollapse } from '@lz19.02/fi
 | timelineFooter | `ReactNode` | — | 插入时间线 `<ol>` 末尾的页脚条目（如完成结果、输出文件卡片） |
 | timelineFooterStatus | `OpcStatusKind` | — | 控制 `timelineFooter` 左侧图标与语义色 |
 | contentList | `readonly MessageContent[]` | — | 公共消息内容；组件仅从中筛选 `ASK_USER_QUESTION` 在时间线下方复用问答回显 |
+| sendIcon | `ReactNode` | `SendOutlined` | 透传给时间线下方 `ASK_USER_QUESTION` 问答回显的文本回答框右侧图标插槽 |
 | error | `ReactNode` | — | 轮次错误内容（通过 `ChatErrorNotice` 左对齐渲染，不附加时间线缩进；有值时自动抑制 `processing` 插槽，`footer` 仍由调用方控制） |
 | processing | `ReactNode` | — | 时间线与错误区之后的进行中指示器（按正文列对齐；存在 `error` 时不渲染） |
 | footer | `ReactNode` | — | 时间线外部共享页脚（如推荐追问 `SuggestedQuestions`） |
@@ -146,7 +147,7 @@ import { ChatCompletedResult, OpcAnswer, OutputFilesCollapse } from '@lz19.02/fi
 | members | `readonly OpcExpertMember[]` | 必填 | 专家下拉列表，每项 `{ id, name, avatarUrl? }` |
 | memberId | `string` | — | 当前选中的专家 ID |
 | onMemberChange | `(id: string) => void` | 必填 | 切换专家回调，宿主需同步切换 `tasks` 与默认 `taskId` |
-| tasks | `readonly OpcExpertTask[]` | 必填 | 当前专家的任务列表，每项 `{ id, prompt? }`（下拉菜单自动带 `#01`、`#02` 序号） |
+| tasks | `readonly OpcExpertTask[]` | 必填 | 当前专家的任务列表，每项 `{ id, prompt? }`（通过下拉菜单展示，自动带 `#01`、`#02` 序号与选中对勾） |
 | taskId | `string` | — | 当前选中任务 ID；`member` 或 `task` 不匹配时展示“暂无专家执行记录”空态 |
 | onTaskChange | `(id: string) => void` | 必填 | 切换任务回调 |
 | status | `{ status?: OpcStatusKind; label?: string }` | — | 展示在任务栏右侧的状态标签 |
@@ -164,7 +165,12 @@ import { ChatCompletedResult, OpcAnswer, OutputFilesCollapse } from '@lz19.02/fi
 | `OpcAvatar` | `role?: 'leader' \| 'worker'`（默认 `'worker'`）、`src?: string`、`size?: number`（默认 `32`） | 无 `src` 时按角色显示默认团队/成员图标 |
 | `OpcStatus` | `status?: OpcStatusKind`、`label?: string`、`iconOnly?: boolean`、`action?: { member: string; onClick: () => void }` | 提供 `action` 时渲染可聚焦状态按钮并附带箭头与悬停提示；`iconOnly` 且未传 `status` 时回退 `FileSearchOutlined` |
 
-`OpcStatusKind` 支持 9 种状态：`'idle'`、`'started'`、`'running'`（带扫光动效）、`'completed'`、`'success'`、`'error'`、`'cancelled'`、`'timeout'`、`'uncompleted'`。
+`OpcStatusKind` 支持 9 种状态：`'idle'`、`'started'`、`'running'`（带扫光动效）、`'completed'`、`'success'`、`'error'`、`'cancelled'`（`'已中断'`）、`'timeout'`、`'uncompleted'`。
+
+### 辅助函数
+
+- `getOpcExpertStatus(reply, assignment, isRoundStreaming)`：统一计算 OPC 专家状态与中文文案（`cancelled` → `'已中断'`，非流式运行态收敛为 `'未完成'`，无回复且非流式回退 `'无结束记录'`）。
+- `getOpcExecutionTarget(replyId, assignment?)`：优先返回 `{ kind: 'assignment', id: assignment.id }`，否则回退 `{ kind: 'reply', id: replyId }`。
 
 ## 与 SDK 对接流程
 

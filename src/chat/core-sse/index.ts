@@ -6,6 +6,12 @@ import type {
 } from './types.js';
 
 export { decodeFrame };
+export {
+  CHAT_BLOCK_TYPE, CHAT_FRAME_TYPE, OPC_AGENT_ROLE, OPC_REPLY_TERMINAL_STATUSES,
+  OPC_TEAM_ASSIGN_TOOL, OPC_WORKER_FRAME_PREFIX, ROUND_TERMINAL_STATUSES,
+  SUBAGENT_FRAME_PREFIX, TASK_FILE_SOURCE,
+} from './constants.js';
+export type { ChatBlockType, ChatFrameType, OpcAgentRole, TaskFileSource } from './constants.js';
 export { getCommandToolName } from './commandTool.js';
 export type { CommandToolName } from './commandTool.js';
 export { groupOpcTimeline, isOpcBlockStreaming, resolveOpcExecution } from './opc.js';

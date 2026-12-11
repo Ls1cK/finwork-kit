@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import { CodeOutlined } from '@ant-design/icons';
 import {
   AssistantContent, AskUserQuestionContent, ContextCompressContent,
   MessageCollapse, MessageContentItem, MessageContentList, TaskCompletedSplit,
-  ThinkContent, ToolCallMsg, ToolCallResponse, ToolExecutionCard,
+  ThinkContent, ToolCallMsg, ToolCallResponse, ToolExecutionCard, UserQuestionInput,
 } from '@lz19.02/finwork-kit/chat/ui';
 import '@lz19.02/finwork-kit/chat/style.css';
 
 export default function MessageContents() {
+  const [answer, setAnswer] = useState<{ optionId?: string; userMessage?: string }>();
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <h3>MessageContentList · 按类型分发</h3>
@@ -72,6 +74,23 @@ export default function MessageContents() {
         options={[{ id: 'markdown', text: 'Markdown' }, { id: 'word', text: 'Word' }]}
         answer={{ optionId: 'markdown', userMessage: '请保留行动项。' }}
       />
+      <h3>UserQuestionInput · 交互式追问</h3>
+      <UserQuestionInput
+        question={{
+          question: '是否附带行动项负责人？',
+          options: [{ id: 'include', text: '附带负责人' }, { id: 'omit', text: '仅列事项' }],
+          user_input: { enabled: true, placeholder: '或输入补充要求' },
+        }}
+        enableShortcuts={false}
+        onSubmit={setAnswer}
+      />
+      {answer && (
+        <AskUserQuestionContent
+          question="是否附带行动项负责人？"
+          options={[{ id: 'include', text: '附带负责人' }, { id: 'omit', text: '仅列事项' }]}
+          answer={answer}
+        />
+      )}
       <h3>MessageCollapse · 折叠面板</h3>
       <MessageCollapse title="补充说明" defaultExpanded>待办已按负责人整理。</MessageCollapse>
     </div>

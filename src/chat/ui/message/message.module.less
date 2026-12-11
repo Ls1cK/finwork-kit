@@ -292,53 +292,6 @@
 .unfinished, .timeout, .uncompleted { color: @warning; }
 .compressing { color: @info; }
 .secondary { color: @tertiary; }
-.questionPreview { padding: 16px; margin-bottom: 16px; background: @primary-bg; border-radius: 16px; }
-.questionOptions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.questionAnswer {
-  margin-top: 16px;
-  :global([class$="-input"][disabled]),
-  :global([class*="-input "][disabled]) {
-    height: 50px;
-    padding: 0 16px;
-    border-radius: 16px;
-    border-color: @border;
-    background: @light;
-    color: @text;
-    font-size: 15px;
-    cursor: default;
-  }
-}
-.questionTitle { font-size: 15px; line-height: 22px; font-weight: 500; }
-.questionOptions {
-  > :global([class$="-radio-wrapper"]),
-  > :global([class*="-radio-wrapper "]) {
-    align-self: flex-start;
-    min-height: 32px;
-    padding: 4px 16px;
-    border-radius: 16px;
-    background: @light;
-    color: @text;
-    font-size: 15px;
-
-    :global([class$="-radio-disabled"] + span),
-    :global([class*="-radio-disabled "] + span) {
-      color: @text;
-    }
-
-    :global([class$="-radio-disabled"]),
-    :global([class*="-radio-disabled "]) {
-      &:global([class$="-radio-checked"]),
-      &:global([class*="-radio-checked "]) {
-        :global([class$="-radio-inner"]),
-        :global([class*="-radio-inner "]) {
-          border-color: @info;
-          background: @surface;
-          &::after { background: @info; }
-        }
-      }
-    }
-  }
-}
 .compressStatus { display: inline-flex; align-items: center; gap: 8px; line-height: 20px; font-size: 16px; > span:last-child { color: @tertiary; font-size: 15px; } }
 .subAgentList { display: flex; flex-direction: column; gap: 16px; }
 .subAgentCollapse {

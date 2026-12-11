@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  MessageContentList, MessageItem, OpcAnswer, OpcExpertPanel, StreamingMarkdownRenderer,
+  getOpcExpertStatus, MessageContentList, MessageItem, OpcAnswer, OpcExpertPanel, StreamingMarkdownRenderer,
   TaskCompletedSplit, UserMessage, type OpcExpertMember, type OpcTimelineEntry, type OpcStatusProps,
 } from '@lz19.02/finwork-kit/chat/ui';
 import '@lz19.02/finwork-kit/chat/style.css';
@@ -84,7 +84,11 @@ export default function OpcConversation() {
           taskId={selected.id}
           onMemberChange={(id) => setSelectedId(tasks.find(({ memberId }) => memberId === id)?.id)}
           onTaskChange={setSelectedId}
-          status={selected.status}
+          status={getOpcExpertStatus(
+            { status: selected.status.status === 'running' ? 'running' : 'completed' },
+            undefined,
+            isSelectedStreaming,
+          ) ?? selected.status}
           headerAction={<button type="button" onClick={() => setSelectedId(undefined)}>关闭详情</button>}
           style={{ height: 'min(520px, 65vh)', border: '1px solid var(--finwork-border-color, #e8e8e8)' }}
         >

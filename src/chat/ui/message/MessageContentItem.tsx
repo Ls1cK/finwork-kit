@@ -18,6 +18,7 @@ import {
   UserSwitchOutlined,
 } from '@ant-design/icons';
 import { getCommandToolName } from '../../core-sse/commandTool';
+import { CHAT_BLOCK_TYPE, OPC_TEAM_ASSIGN_TOOL } from '../../core-sse/constants';
 import type { MessageReferenceAnchor } from '../markdown/referenceAnchors';
 import {
   AssistantContent, AskUserQuestionContent, ContextCompressContent,
@@ -27,7 +28,7 @@ import { MultiSubAgentCard } from './SubAgent';
 import { getToolOutputDetails, isToolExecutionFailed } from './toolExecution';
 import { ToolExecutionCard } from './ToolExecutionCard';
 import {
-  getContentCollapseKey, type MessageContent, type MessageContentExpandedProps,
+  getContentCollapseKey, getContentKey, type MessageContent, type MessageContentExpandedProps,
   type MessageTextRenderer, type SubAgent,
 } from './types';
 
@@ -43,6 +44,7 @@ export interface MessageContentItemRenderProps<T extends MessageContent = Messag
   renderReference?: (anchor: MessageReferenceAnchor) => ReactNode;
   onCopy?: (text: string) => void | Promise<void>;
   onSubAgentSelect?: (subagent: SubAgent, item: T) => void;
+  sendIcon?: ReactNode;
 }
 
 export type MessageContentRenderers<T extends MessageContent = MessageContent> = Readonly<
@@ -85,7 +87,7 @@ const TOOL_CALL_ICONS: Readonly<Record<string, typeof ToolOutlined>> = {
   GLOB_SEARCH: FileSearchOutlined,
   GLOB: FileSearchOutlined,
   SKILL: ThunderboltOutlined,
-  TEAMASSIGN: UserSwitchOutlined,
+  [OPC_TEAM_ASSIGN_TOOL]: UserSwitchOutlined,
 };
 
 const TOOL_CALLING_LABEL: Readonly<Record<string, string>> = {
@@ -112,7 +114,7 @@ const TOOL_CALLING_LABEL: Readonly<Record<string, string>> = {
   GREP: '正在搜索内容',
   GLOB: '正在查找文件',
   SKILL: '正在加载技能',
-  TEAMASSIGN: '正在委派专家',
+  [OPC_TEAM_ASSIGN_TOOL]: '正在委派专家',
 };
 
 const TOOL_CALLED_LABEL: Readonly<Record<string, string>> = {
@@ -139,7 +141,7 @@ const TOOL_CALLED_LABEL: Readonly<Record<string, string>> = {
   GREP: '内容搜索完成',
   GLOB: '文件查找完成',
   SKILL: '技能加载完成',
-  TEAMASSIGN: '委派专家完成',
+  [OPC_TEAM_ASSIGN_TOOL]: '委派专家完成',
 };
 
 const TOOL_CALLED_DELTA_KEY: Readonly<Record<string, string | undefined>> = {
@@ -166,7 +168,7 @@ const TOOL_CALLED_DELTA_KEY: Readonly<Record<string, string | undefined>> = {
   GREP: 'pattern',
   GLOB: 'pattern',
   SKILL: 'skill',
-  TEAMASSIGN: 'member',
+  [OPC_TEAM_ASSIGN_TOOL]: 'member',
 };
 
 function extractMcpParts(name: string): { serverName: string; toolName: string } | null {
@@ -219,7 +221,7 @@ function renderCommandExecution<T extends MessageContent>({
     (typeof deltaCommand === 'string' && deltaCommand) ||
     undefined;
   const failed = isToolExecutionFailed(item);
-  const finished = failed || item.type === 'TOOL_RESPONSE' || Boolean(item.responseReceived);
+  const finished = failed || item.type === CHAT_BLOCK_TYPE.TOOL_RESPONSE || Boolean(item.responseReceived);
   const waiting = Boolean(item.inputComplete || item.inputEnded || input != null);
 
   let label = isPython ? '代码执行' : '命令执行';
@@ -266,7 +268,7 @@ function MessageContentItemInner<T extends MessageContent>({
   };
 
   switch (item.type) {
-    case 'THINK_MSG':
+    case CHAT_BLOCK_TYPE.THINK_MSG:
       return (
         <ThinkContent
           {...expansion}
@@ -275,7 +277,7 @@ function MessageContentItemInner<T extends MessageContent>({
           renderContent={props.renderText}
         />
       );
-    case 'ASSISTANT_MSG':
+    case CHAT_BLOCK_TYPE.ASSISTANT_MSG:
       return (
         <AssistantContent
           content={item.content ?? ''}
@@ -286,23 +288,24 @@ function MessageContentItemInner<T extends MessageContent>({
           onCopy={props.onCopy}
         />
       );
-    case 'TOOL_CALL':
-    case 'TOOL_RESPONSE': {
+    case CHAT_BLOCK_TYPE.TOOL_CALL:
+    case CHAT_BLOCK_TYPE.TOOL_RESPONSE: {
       const command =
         getCommandToolName(item.tool_call_name) ?? getCommandToolName(item.tool_result_name);
       if (command) {
+        const commandCollapseKey = getContentKey(item);
         return renderCommandExecution({
           item,
           isPython: command === 'EXECUTE_PYTHON_CODE',
           isRunning: props.isAnswerStreaming ?? isStreaming,
-          expanded: onContentExpandedChange ? (contentExpandedMap?.[collapseKey] ?? false) : undefined,
+          expanded: onContentExpandedChange ? (contentExpandedMap?.[commandCollapseKey] ?? false) : undefined,
           onExpandedChange: onContentExpandedChange
-            ? (next) => onContentExpandedChange(collapseKey, next)
+            ? (next) => onContentExpandedChange(commandCollapseKey, next)
             : undefined,
           onCopy: props.onCopy,
         });
       }
-      if (item.type !== 'TOOL_CALL' || !item.tool_call_name) return null;
+      if (item.type !== CHAT_BLOCK_TYPE.TOOL_CALL || !item.tool_call_name) return null;
 
       const toolKey = item.tool_call_name.toUpperCase();
       const deltaKey = Object.prototype.hasOwnProperty.call(TOOL_CALLED_DELTA_KEY, toolKey)
@@ -357,7 +360,7 @@ function MessageContentItemInner<T extends MessageContent>({
         />
       );
     }
-    case 'SUBAGENTS':
+    case CHAT_BLOCK_TYPE.SUBAGENTS:
       return (
         <MultiSubAgentCard
           {...expansion}
@@ -367,7 +370,7 @@ function MessageContentItemInner<T extends MessageContent>({
             : undefined}
         />
       );
-    case 'CONTEXT_COMPRESS':
+    case CHAT_BLOCK_TYPE.CONTEXT_COMPRESS:
       return (
         <ContextCompressContent
           status={item.contextCompressStatus === 'success' || item.contextCompressStatus === 'failed'
@@ -375,12 +378,13 @@ function MessageContentItemInner<T extends MessageContent>({
             : props.isAnswerStreaming && props.isLatestContextCompress ? 'compressing' : 'unfinished'}
         />
       );
-    case 'ASK_USER_QUESTION':
+    case CHAT_BLOCK_TYPE.ASK_USER_QUESTION:
       return (
         <AskUserQuestionContent
           question={item.question || '用户提问回答'}
           options={item.options}
           answer={item.userAnswer}
+          sendIcon={props.sendIcon}
         />
       );
     default:

@@ -1,4 +1,5 @@
 import { Fragment, memo, useMemo, type ReactNode } from 'react';
+import { CHAT_BLOCK_TYPE } from '../../core-sse/constants';
 import { buildRefAnchorsByContentId } from '../markdown/referenceAnchors';
 import { TaskCompletedSplit } from './Content';
 import { MessageContentItem, type MessageContentItemProps } from './MessageContentItem';
@@ -26,7 +27,7 @@ function MessageContentListInner<T extends MessageContent>({
   onProcessExpandedChange, ...contentProps
 }: MessageContentListProps<T>) {
   const refAnchorsByContentId = useMemo(() => buildRefAnchorsByContentId(list), [list]);
-  const latestCompressIndex = list.map((item) => item.type).lastIndexOf('CONTEXT_COMPRESS');
+  const latestCompressIndex = list.map((item) => item.type).lastIndexOf(CHAT_BLOCK_TYPE.CONTEXT_COMPRESS);
   const conclusionIndex = conclusionId === undefined ? -1
     : list.findIndex((item) => (item.msg_content_id || item.id) === conclusionId);
   const render = (item: T, index: number) => {

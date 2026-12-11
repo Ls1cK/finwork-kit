@@ -2,7 +2,22 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadCore } from './helpers/load-core.mjs';
 
-const { createRound, decodeFrame, getCommandToolName, reduceRound, reduceStreamBatch } = await loadCore('core-sse');
+const {
+  CHAT_BLOCK_TYPE,
+  CHAT_FRAME_TYPE,
+  OPC_AGENT_ROLE,
+  OPC_REPLY_TERMINAL_STATUSES,
+  OPC_TEAM_ASSIGN_TOOL,
+  OPC_WORKER_FRAME_PREFIX,
+  ROUND_TERMINAL_STATUSES,
+  SUBAGENT_FRAME_PREFIX,
+  TASK_FILE_SOURCE,
+  createRound,
+  decodeFrame,
+  getCommandToolName,
+  reduceRound,
+  reduceStreamBatch,
+} = await loadCore('core-sse');
 
 const createOrdinary = () => createRound({ roundKey: 'round', kind: 'ordinary' });
 
@@ -113,6 +128,24 @@ test('ordinary delta-only recordings preserve spaces and legacy history snapshot
     .map(({ content }) => content), ['a', 'ab']);
 });
 
+test('ordinary command tool keeps activeContentId across TOOL_CALL_END until TOOL_RESPONSE', () => {
+  const afterStart = reduceRound(createOrdinary(), frames([
+    { type: 'TOOL_CALL_START', id: 'cmd-1', tool_call_name: 'Bash' },
+  ])).state;
+  const blockId = afterStart.contentList[0]?.id;
+  assert.equal(afterStart.activeContentId, blockId);
+
+  const afterEnd = reduceRound(afterStart, frames([
+    { type: 'TOOL_CALL_END', id: 'cmd-1', input: { command: 'ls' } },
+  ])).state;
+  assert.equal(afterEnd.activeContentId, blockId);
+
+  const afterResponse = reduceRound(afterEnd, frames([
+    { type: 'TOOL_RESPONSE', id: 'resp-1', tool_call_id: 'cmd-1', stdout: 'ok', returncode: 0 },
+  ])).state;
+  assert.equal(afterResponse.activeContentId, undefined);
+});
+
 test('legacy snapshots never replace open or completed lifecycle blocks', () => {
   const start = { type: 'ASSISTANT_MSG_START', id: 'a' };
   const partial = { type: 'ASSISTANT_MSG', id: 'a', content: 'Part A' };
@@ -139,11 +172,11 @@ test('tool snapshots replace payloads, command tools merge responses, and non-co
     { type: 'TOOL_CALL_END', id: 'second' },
     { type: 'TOOL_CALL_END', id: 'first', input: { command: 'echo ok' } },
     { type: 'TOOL_RESPONSE', id: 'resp-1', tool_call_id: 'first', output: 'done', stdout: 'ok', returncode: 0, state: 'completed' },
-    { type: 'TOOL_RESPONSE', id: 'orphan-cmd', tool_result_name: 'Bash', output: 'ignored' },
+    { type: 'TOOL_RESPONSE', id: 'orphan-cmd', tool_result_name: 'Bash', output: 'orphan log', stdout: 'orphan log', returncode: 0, state: 'completed' },
     { type: 'TOOL_RESPONSE', id: 'second-resp', tool_result_name: 'READ_FILE', output: 'file body' },
   ]);
   const result = reduceRound(createOrdinary(), events).state;
-  assert.deepEqual(result.contentList.map(({ type }) => type), ['TOOL_CALL', 'TOOL_CALL', 'TOOL_RESPONSE']);
+  assert.deepEqual(result.contentList.map(({ type }) => type), ['TOOL_CALL', 'TOOL_CALL', 'TOOL_RESPONSE', 'TOOL_RESPONSE']);
   assert.deepEqual(result.contentList[0].delta, { command: 'echo ok' });
   assert.deepEqual(result.contentList[0].input, { command: 'echo ok' });
   assert.equal(result.contentList[0].tool_call_name, 'BASH');
@@ -154,7 +187,12 @@ test('tool snapshots replace payloads, command tools merge responses, and non-co
   assert.equal(result.contentList[0].inputComplete, true);
   assert.equal(result.contentList[0].responseReceived, true);
   assert.equal(result.contentList[1].tool_call_name, 'mcp__read');
-  assert.equal(result.contentList[2].output, 'file body');
+  assert.equal(result.contentList[2].tool_result_name, 'Bash');
+  assert.equal(result.contentList[2].output, 'orphan log');
+  assert.equal(result.contentList[2].stdout, 'orphan log');
+  assert.equal(result.contentList[2].returncode, 0);
+  assert.equal(result.contentList[2].state, 'completed');
+  assert.equal(result.contentList[3].output, 'file body');
   assert.deepEqual(result.lifecycle, {});
 });
 
@@ -211,19 +249,76 @@ test('metadata, question answers and browser intents stay independent of complet
   assert.deepEqual(reduceRound(createOrdinary(), frames(values, { source: 'history' })).intents, []);
 });
 
-test('malformed completion frames never claim the terminal state of an ordinary or OPC round', () => {
-  const completed = { type: 'TASK_COMPLETED', status: 'success' };
+test('missing or non-standard TASK_COMPLETED status normalizes to uncompleted and overwrites prior completion', () => {
+  const completed = { type: 'TASK_COMPLETED', status: 'success', duration_seconds: 3 };
   for (const kind of ['ordinary', 'opc']) {
     const initial = createRound({ roundKey: 'round', kind });
-    for (const invalid of [{ type: 'TASK_COMPLETED' }, { type: 'TASK_COMPLETED', status: 'finished' }]) {
-      assert.deepEqual(decodeFrame(invalid), {
-        ok: false, issue: { code: 'invalid_frame', frameType: 'TASK_COMPLETED' },
-      });
-      const unchecked = { kind: 'frame', source: 'stream', frame: invalid };
+    for (const malformed of [
+      { type: 'TASK_COMPLETED', message: 'waiting' },
+      { type: 'TASK_COMPLETED', status: 'finished', message: '完成异常', duration_seconds: 5 },
+    ]) {
+      const decoded = decodeFrame(malformed);
+      assert.equal(decoded.ok, true);
+      const normalized = reduceRound(initial, [decoded.event]).state;
+      assert.equal(normalized.status, 'uncompleted');
+      assert.equal(normalized.completion?.status, 'uncompleted');
+      assert.equal(normalized.completion?.message, malformed.message);
+      assert.equal(normalized.completion?.durationSeconds, malformed.duration_seconds);
+
       const [success] = frames([completed]);
-      assert.equal(reduceRound(initial, [unchecked]).state, initial);
-      assert.equal(reduceRound(initial, [unchecked, success, unchecked]).state.status, 'success');
+      const overwritten = reduceRound(initial, [success, decoded.event]).state;
+      assert.equal(overwritten.status, 'uncompleted');
+      assert.equal(overwritten.completion?.status, 'uncompleted');
+      assert.equal(overwritten.completion?.message, malformed.message);
     }
+  }
+
+  const ordinaryFallback = reduceRound(
+    createOrdinary(),
+    frames([{ type: 'TASK_COMPLETED', status: 'bogus', content: 'fallback body' }]),
+  ).state;
+  assert.equal(ordinaryFallback.status, 'uncompleted');
+  assert.equal(ordinaryFallback.contentList[0]?.content, 'fallback body');
+});
+
+test('decoder enforces WORKER_/SUBAGENT_ prefix scopes and exports SSOT constants', () => {
+  assert.equal(CHAT_FRAME_TYPE.TASK_COMPLETED, 'TASK_COMPLETED');
+  assert.equal(CHAT_BLOCK_TYPE.SUBAGENTS, 'SUBAGENTS');
+  assert.equal(OPC_WORKER_FRAME_PREFIX, 'WORKER_');
+  assert.equal(SUBAGENT_FRAME_PREFIX, 'SUBAGENT_');
+  assert.equal(OPC_TEAM_ASSIGN_TOOL, 'TEAMASSIGN');
+  assert.deepEqual(OPC_AGENT_ROLE, { LEADER: 'leader', WORKER: 'worker' });
+  assert.deepEqual(ROUND_TERMINAL_STATUSES, ['success', 'uncompleted', 'cancelled', 'timeout', 'error']);
+  assert.deepEqual(OPC_REPLY_TERMINAL_STATUSES, ['completed', 'cancelled', 'error']);
+  assert.equal(TASK_FILE_SOURCE.OUT, 'OUT-01');
+
+  for (const disallowed of [
+    'WORKER_OPEN_BROWSER',
+    'WORKER_CLOSE_BROWSER',
+    'SUBAGENT_TASK_COMPLETED',
+    'SUBAGENT_CONTEXT_COMPRESSING',
+  ]) {
+    assert.deepEqual(decodeFrame({ type: disallowed }), {
+      ok: false,
+      issue: { code: 'unknown_frame', frameType: disallowed },
+    });
+    const intercepted = decodeFrame(
+      { type: disallowed, id: 'custom-1' },
+      { mapCustomFrame: (frame) => ({ kind: 'content', block: { id: String(frame.id), type: frame.type } }) },
+    );
+    assert.equal(intercepted.ok, true);
+    assert.equal(intercepted.event.kind, 'content');
+  }
+
+  for (const allowed of [
+    'WORKER_TOOL_CALL_START',
+    'SUBAGENT_USAGE_INFO',
+    'SUBAGENT_CREATE_END',
+    'OPC_AGENT_LIMIT_REACHED',
+  ]) {
+    const decoded = decodeFrame({ type: allowed });
+    assert.equal(decoded.ok, true, allowed);
+    assert.equal(decoded.event.kind, 'frame');
   }
 });
 

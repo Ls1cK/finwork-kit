@@ -1,3 +1,4 @@
+import { ROUND_TERMINAL_STATUSES } from './constants.js';
 import type { RoundCompletion, RoundTerminalStatus, RoundUsage, WireFrame } from './types.js';
 
 export function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -19,14 +20,12 @@ export function readNumber(value: unknown): number | undefined {
 }
 
 export function isRoundTerminalStatus(value: unknown): value is RoundTerminalStatus {
-  return value === 'success' || value === 'uncompleted' || value === 'cancelled' ||
-    value === 'timeout' || value === 'error';
+  return typeof value === 'string' && (ROUND_TERMINAL_STATUSES as readonly string[]).includes(value);
 }
 
-export function readCompletion(frame: WireFrame): RoundCompletion | undefined {
-  if (!isRoundTerminalStatus(frame.status)) return undefined;
+export function readCompletion(frame: WireFrame): RoundCompletion {
   return {
-    status: frame.status,
+    status: isRoundTerminalStatus(frame.status) ? frame.status : 'uncompleted',
     message: readId(frame.message),
     durationSeconds: readNumber(frame.duration_seconds),
   };

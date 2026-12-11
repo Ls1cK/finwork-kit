@@ -156,7 +156,7 @@ test('OPC separates delta/input, matches TEAMASSIGN case-insensitively, merges t
   assert.equal(grouped[2].content[1].content, '汇总结果');
 });
 
-test('OPC applies the last valid completion frame, ignores invalid ones, and preserves state on identical repeats', () => {
+test('OPC normalizes non-standard completion frames to uncompleted, overwrites in order, and preserves state on identical repeats', () => {
   const uncompleted = frame('TASK_COMPLETED', { status: 'uncompleted', message: 'waiting' });
   const success = frame('TASK_COMPLETED', { status: 'success', duration_seconds: 3 });
   const first = apply(createOpc(), uncompleted);
@@ -169,8 +169,13 @@ test('OPC applies the last valid completion frame, ignores invalid ones, and pre
   assert.equal(second.completion?.durationSeconds, 3);
   assert.equal(apply(second, success), second);
 
-  const invalid = { kind: 'frame', source: 'stream', frame: { type: 'TASK_COMPLETED', status: 'bogus' } };
-  assert.equal(reduceRound(second, [invalid]).state, second);
+  const bogus = frame('TASK_COMPLETED', { status: 'bogus', message: 'fallback', duration_seconds: 5 });
+  const overwritten = apply(second, bogus);
+  assert.equal(overwritten.status, 'uncompleted');
+  assert.equal(overwritten.completion?.status, 'uncompleted');
+  assert.equal(overwritten.completion?.message, 'fallback');
+  assert.equal(overwritten.completion?.durationSeconds, 5);
+  assert.equal(apply(overwritten, bogus), overwritten);
 
   const reversed = apply(second, uncompleted);
   assert.equal(reversed.status, 'uncompleted');

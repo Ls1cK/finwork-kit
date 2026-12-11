@@ -3,7 +3,8 @@ import {
   type PendingQuestion, type QuestionAnswer,
 } from './answer.js';
 import { getCommandToolName } from './commandTool.js';
-import { getLifecycle } from './decode.js';
+import { CHAT_BLOCK_TYPE, CHAT_FRAME_TYPE, SUBAGENT_FRAME_PREFIX } from './constants.js';
+import { getLifecycle, isContentLifecycleOrResponseFrame } from './decode.js';
 import {
   asRecord, isRoundTerminalStatus, readCompletion, readId, readNumber, readString, readSuggestedQuestions, readUsage,
 } from './protocol.js';
@@ -91,7 +92,7 @@ function defined<K extends string, V>(key: K, value: V | undefined): Partial<Rec
 }
 
 function getSubAgentGroup(block?: OrdinaryBlock): SubAgentGroup | undefined {
-  const group = block?.type === 'SUBAGENTS' ? block.subAgentRenderConfig : undefined;
+  const group = block?.type === CHAT_BLOCK_TYPE.SUBAGENTS ? block.subAgentRenderConfig : undefined;
   return Array.isArray(group?.subAgentList) && asRecord(group.subAgentContents) ? group : undefined;
 }
 
@@ -101,27 +102,27 @@ function updateSubAgent<T extends CoreContentBlock>(
 ): OrdinaryRoundState<T> {
   const { frame, source } = event;
   const memberId = readId(frame.id);
-  const type = frame.type.slice('SUBAGENT_'.length);
+  const type = frame.type.slice(SUBAGENT_FRAME_PREFIX.length);
   if (
-    type === 'USAGE_INFO' ||
-    type === 'CREATE_START' ||
-    type === 'CREATE_END' ||
-    (type === 'COMPLETE' && source === 'history')
+    type === CHAT_FRAME_TYPE.USAGE_INFO ||
+    frame.type === CHAT_FRAME_TYPE.SUBAGENT_CREATE_START ||
+    frame.type === CHAT_FRAME_TYPE.SUBAGENT_CREATE_END ||
+    (frame.type === CHAT_FRAME_TYPE.SUBAGENT_COMPLETE && source === 'history')
   ) return state;
 
   const groups = state.contentList;
-  const creating = type === 'CREATE';
-  const completing = type === 'COMPLETE';
+  const creating = frame.type === CHAT_FRAME_TYPE.SUBAGENT_CREATE;
+  const completing = frame.type === CHAT_FRAME_TYPE.SUBAGENT_COMPLETE;
   const agentName = readId(frame.name);
   const matchesMember = (member: OrdinarySubAgent) =>
     (completing ? member.id === memberId : member.name === agentName) &&
     (source === 'history' || member.creating || member.excuting);
   const { type: blockType, phase } = getLifecycle(type);
   const ownsBlock = (group: SubAgentGroup, member: OrdinarySubAgent) => {
-    const matchId = type === 'TOOL_RESPONSE' ? (readId(frame.tool_call_id) ?? memberId) : memberId;
+    const matchId = type === CHAT_FRAME_TYPE.TOOL_RESPONSE ? (readId(frame.tool_call_id) ?? memberId) : memberId;
     if (!matchId || completing || phase === 'START' || !matchesMember(member)) return false;
     const inner = group.subAgentContents[member.id];
-    const targetType = type === 'TOOL_RESPONSE' ? 'TOOL_CALL' : blockType;
+    const targetType = type === CHAT_FRAME_TYPE.TOOL_RESPONSE ? CHAT_BLOCK_TYPE.TOOL_CALL : blockType;
     return !!inner?.contentList.some((block) =>
       block.type === targetType && (block.sourceId === matchId || block.tool_call_id === matchId));
   };
@@ -154,7 +155,7 @@ function updateSubAgent<T extends CoreContentBlock>(
   const memberIndex = ownerIndex >= 0 ? ownerIndex
     : members.findIndex(creating ? (member) => member.id === memberId : matchesMember);
   let member = members[memberIndex];
-  const groupId = previousGroup?.id ?? JSON.stringify([state.roundKey, 'SUBAGENTS', memberId, groups.length]);
+  const groupId = previousGroup?.id ?? JSON.stringify([state.roundKey, CHAT_BLOCK_TYPE.SUBAGENTS, memberId, groups.length]);
   let inner: OrdinaryRoundState;
 
   if (creating && memberId) {
@@ -186,7 +187,7 @@ function updateSubAgent<T extends CoreContentBlock>(
   else members.push(member);
   const updated = groups.slice();
   const next = {
-    id: groupId, type: 'SUBAGENTS', sourceId: previousGroup?.sourceId ?? memberId,
+    id: groupId, type: CHAT_BLOCK_TYPE.SUBAGENTS, sourceId: previousGroup?.sourceId ?? memberId,
     subAgentRenderConfig: {
       subAgentList: members,
       subAgentContents: { ...group?.subAgentContents, [member.id]: inner },
@@ -231,8 +232,8 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
     JSON.stringify([state.roundKey, type, sourceId ?? null, state.contentList.length]);
 
   const mergeToolFrame = ({ frame, source }: FrameEvent): boolean => {
-    if (frame.type !== 'TOOL_CALL_END' && frame.type !== 'TOOL_RESPONSE') return false;
-    const isResponse = frame.type === 'TOOL_RESPONSE';
+    if (frame.type !== CHAT_FRAME_TYPE.TOOL_CALL_END && frame.type !== CHAT_FRAME_TYPE.TOOL_RESPONSE) return false;
+    const isResponse = frame.type === CHAT_FRAME_TYPE.TOOL_RESPONSE;
     const targetId = isResponse
       ? (readId(frame.tool_call_id) ?? readId(frame.id))
       : (readId(frame.id) ?? readId(frame.tool_call_id));
@@ -240,22 +241,22 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
     const index = lastIndex(
       state.contentList,
       (item: OrdinaryBlock) =>
-        item.type === 'TOOL_CALL' &&
+        item.type === CHAT_BLOCK_TYPE.TOOL_CALL &&
         (item.sourceId === targetId || item.tool_call_id === targetId || item.id === targetId),
     );
     const previous = index >= 0 ? (state.contentList[index] as OrdinaryBlock) : undefined;
     const rawToolName = previous?.tool_call_name ?? toolName(frame.tool_call_name);
     const command = getCommandToolName(rawToolName ?? frame.tool_result_name);
-    if (isResponse && !previous) return Boolean(command);
+    if (isResponse && !previous) return false;
     if (!isResponse && !previous && !(command ?? rawToolName)) return false;
 
     const frameId = readId(frame.id);
-    const id = previous?.id ?? nextId('TOOL_CALL', targetId);
+    const id = previous?.id ?? nextId(CHAT_BLOCK_TYPE.TOOL_CALL, targetId);
     const returncode = readNumber(frame.returncode) ?? readString(frame.returncode) ?? previous?.returncode;
     const block: OrdinaryBlock = {
       ...previous,
       id,
-      type: 'TOOL_CALL',
+      type: CHAT_BLOCK_TYPE.TOOL_CALL,
       sourceId: previous?.sourceId ?? frameId ?? targetId,
       ...defined('lifecycleManaged', previous?.lifecycleManaged ?? (!isResponse ? (true as const) : undefined)),
       ...defined('name', previous?.name ?? readId(frame.name)),
@@ -281,14 +282,15 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
 
     if (!isResponse) {
       for (const candidate of [frameId, previous?.sourceId, targetId]) {
-        const key = JSON.stringify(['TOOL_CALL', candidate ?? null]);
+        const key = JSON.stringify([CHAT_BLOCK_TYPE.TOOL_CALL, candidate ?? null]);
         if (state.lifecycle[key]) delete lifecycle()[key];
       }
-      if (source === 'stream' && state.activeContentId === id) {
-        const activeIds = Object.values(state.lifecycle);
-        activate(activeIds[activeIds.length - 1]);
-      }
+      if (source === 'stream') activate(id);
       return true;
+    }
+    if (source === 'stream' && state.activeContentId === id) {
+      const activeIds = Object.values(state.lifecycle);
+      activate(activeIds[activeIds.length - 1]);
     }
     return Boolean(command);
   };
@@ -301,7 +303,7 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
     const lifecycleKey = JSON.stringify([type, sourceId ?? null]);
     const activeId = state.lifecycle[lifecycleKey];
     const list = state.contentList;
-    const isTool = type === 'TOOL_CALL';
+    const isTool = type === CHAT_BLOCK_TYPE.TOOL_CALL;
     if (phase === 'START' && activeId) return;
     if (phase === 'END' && !activeId && !text && (!isTool || frame.input === undefined)) return;
 
@@ -318,7 +320,7 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
       if (mergeLegacyById && source === 'stream' && sourceId) {
         index = lastIndex(list, (block: OrdinaryBlock) =>
           !block.lifecycleManaged && block.type === type && block.sourceId === sourceId);
-      } else if (last?.type === type && !last.lifecycleManaged && type !== 'TOOL_RESPONSE') {
+      } else if (last?.type === type && !last.lifecycleManaged && type !== CHAT_FRAME_TYPE.TOOL_RESPONSE) {
         const sameId = sourceId === last.sourceId;
         if (isTool ? !!sourceId && sameId && source === 'stream'
           : text?.mode === 'append' ? sameId : source === 'stream') {
@@ -326,11 +328,11 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
         }
       }
     }
-    if (!isTool && type !== 'TOOL_RESPONSE' && !text && !phase && index < 0) return;
+    if (!isTool && type !== CHAT_FRAME_TYPE.TOOL_RESPONSE && !text && !phase && index < 0) return;
 
     const current: OrdinaryBlock | undefined = list[index];
     // Legacy streams can emit a blank snapshot after the answer text.
-    if (source === 'stream' && type === 'ASSISTANT_MSG' && !phase && text?.mode === 'replace' &&
+    if (source === 'stream' && type === CHAT_BLOCK_TYPE.ASSISTANT_MSG && !phase && text?.mode === 'replace' &&
       text.text.length && !text.text.trim() && current?.content?.trim()) return;
     const content = text?.mode === 'replace' ? text.text
       : text?.mode === 'append' ? (current?.content ?? '') + text.text : current?.content;
@@ -401,7 +403,7 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
     }
 
     const { frame, source } = event;
-    if (frame.type.startsWith('SUBAGENT_')) {
+    if (frame.type.startsWith(SUBAGENT_FRAME_PREFIX)) {
       const next = updateSubAgent(state, event);
       if (next !== state) {
         state = next;
@@ -410,39 +412,38 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
       continue;
     }
     switch (frame.type) {
-      case 'STATUS':
+      case CHAT_FRAME_TYPE.STATUS:
         if ((frame.status === 'started' || frame.status === 'running') && state.status === 'idle') {
           state = { ...state, status: 'running' };
         }
         break;
-      case 'ERROR': {
+      case CHAT_FRAME_TYPE.ERROR: {
         const error = readId(frame.error) ?? readId(frame.message);
         if (error && state.error !== error) state = { ...state, error };
         break;
       }
-      case 'TASK_COMPLETED': {
+      case CHAT_FRAME_TYPE.TASK_COMPLETED: {
         const completion = readCompletion(frame);
-        if (!completion) break;
         const content = readId(frame.content);
-        if (content && !state.contentList.some((item) => item.type === 'ASSISTANT_MSG' && item.content?.trim())) {
-          writeBlock({ id: nextId('ASSISTANT_MSG'), type: 'ASSISTANT_MSG', content });
+        if (content && !state.contentList.some((item) => item.type === CHAT_BLOCK_TYPE.ASSISTANT_MSG && item.content?.trim())) {
+          writeBlock({ id: nextId(CHAT_BLOCK_TYPE.ASSISTANT_MSG), type: CHAT_BLOCK_TYPE.ASSISTANT_MSG, content });
         }
-        if (!state.completion || !sameFields(state.completion, completion)) {
+        if (state.status !== completion.status || !state.completion || !sameFields(state.completion, completion)) {
           state = { ...state, status: completion.status, completion };
         }
         break;
       }
-      case 'EXECUTION_USAGE': {
+      case CHAT_FRAME_TYPE.EXECUTION_USAGE: {
         const usage = readUsage(frame.usage);
         if (usage && (!state.executionUsage || !sameFields(state.executionUsage, usage))) state = { ...state, executionUsage: usage };
         break;
       }
-      case 'SIMULATE_QUESTIONS': {
+      case CHAT_FRAME_TYPE.SIMULATE_QUESTIONS: {
         const questions = readSuggestedQuestions(frame.outputs);
         if (questions.length) state = { ...state, suggestedQuestions: [...state.suggestedQuestions ?? [], ...questions] };
         break;
       }
-      case 'ASK_USER_QUESTION': {
+      case CHAT_FRAME_TYPE.ASK_USER_QUESTION: {
         const question = readQuestionUpdate(state.contentList, frame, nextId);
         if (!question) break;
         writeBlock(question.block, question.index);
@@ -452,31 +453,31 @@ export function reduceOrdinaryRound<T extends CoreContentBlock = never>(
         }
         break;
       }
-      case 'CONTEXT_COMPRESSING': {
+      case CHAT_FRAME_TYPE.CONTEXT_COMPRESSING: {
         const sourceId = readId(frame.id);
-        const id = nextId('CONTEXT_COMPRESS', sourceId);
+        const id = nextId(CHAT_BLOCK_TYPE.CONTEXT_COMPRESS, sourceId);
         writeBlock({
-          id, type: 'CONTEXT_COMPRESS', sourceId, contextCompressStatus: 'unfinished',
+          id, type: CHAT_BLOCK_TYPE.CONTEXT_COMPRESS, sourceId, contextCompressStatus: 'unfinished',
           ...defined('message', readString(frame.message)),
         });
         if (source === 'stream') activate(id);
         break;
       }
-      case 'CONTEXT_COMPRESSED':
-      case 'CONTEXT_COMPRESSED_FAILED':
-      case 'CONTEXT_COMPRESSION_FAILED': {
-        const index = lastIndex(state.contentList, (item) => item.type === 'CONTEXT_COMPRESS');
+      case CHAT_FRAME_TYPE.CONTEXT_COMPRESSED:
+      case CHAT_FRAME_TYPE.CONTEXT_COMPRESSED_FAILED:
+      case CHAT_FRAME_TYPE.CONTEXT_COMPRESSION_FAILED: {
+        const index = lastIndex(state.contentList, (item) => item.type === CHAT_BLOCK_TYPE.CONTEXT_COMPRESS);
         const block: OrdinaryBlock | undefined = state.contentList[index];
         if (block?.contextCompressStatus === 'unfinished') {
           writeBlock({
-            ...block, contextCompressStatus: frame.type === 'CONTEXT_COMPRESSED' ? 'success' : 'failed',
+            ...block, contextCompressStatus: frame.type === CHAT_FRAME_TYPE.CONTEXT_COMPRESSED ? 'success' : 'failed',
             ...defined('message', readString(frame.message)),
           }, index);
         }
         break;
       }
       default:
-        if (/^(?:ASSISTANT_MSG|THINK_MSG|TOOL_CALL)(?:_(?:START|END))?$/.test(frame.type) || frame.type === 'TOOL_RESPONSE') {
+        if (isContentLifecycleOrResponseFrame(frame.type)) {
           mergeContent(event);
         }
     }

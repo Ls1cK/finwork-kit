@@ -1,5 +1,15 @@
 import { readAnswerMetadata, readQuestionUpdate, readUserAnswerUpdate, sameFields, type AnswerMetadata, type AnswerQuestionBlock } from './answer.js';
 import {
+  CHAT_BLOCK_TYPE,
+  CHAT_FRAME_TYPE,
+  OPC_AGENT_ROLE,
+  OPC_REPLY_TERMINAL_STATUSES,
+  OPC_TEAM_ASSIGN_TOOL,
+  OPC_WORKER_FRAME_PREFIX,
+  type OpcAgentRole,
+} from './constants.js';
+import { getLifecycle } from './decode.js';
+import {
   asRecord,
   isRoundTerminalStatus,
   readCompletion,
@@ -22,14 +32,14 @@ import type {
 } from './types.js';
 
 interface OpcTextBlock extends CoreContentBlock {
-  readonly type: 'THINK_MSG' | 'ASSISTANT_MSG';
+  readonly type: typeof CHAT_BLOCK_TYPE.THINK_MSG | typeof CHAT_BLOCK_TYPE.ASSISTANT_MSG;
   readonly sourceId: string;
   readonly content: string;
   readonly streaming: boolean;
 }
 
 interface OpcToolBlock extends CoreContentBlock {
-  readonly type: 'TOOL_CALL';
+  readonly type: typeof CHAT_BLOCK_TYPE.TOOL_CALL;
   readonly sourceId: string;
   readonly tool_call_name?: string;
   readonly delta?: Readonly<Record<string, unknown>>;
@@ -51,7 +61,7 @@ export interface OpcReply<T extends CoreContentBlock = never> {
   readonly id: string;
   readonly member: string;
   readonly name: string;
-  readonly role: 'leader' | 'worker';
+  readonly role: OpcAgentRole;
   readonly avatarUrl?: string;
   readonly status: 'running' | 'completed' | 'cancelled' | 'uncompleted' | 'error';
   readonly startedAt?: number;
@@ -93,7 +103,7 @@ export type OpcGroupedTimelineEntry<T extends CoreContentBlock = never> =
     };
 
 export function isOpcBlockStreaming(block: OpcBlock): boolean {
-  return block.type === 'TOOL_CALL'
+  return block.type === CHAT_BLOCK_TYPE.TOOL_CALL
     ? !block.state && !block.responseReceived
     : block.streaming;
 }
@@ -154,8 +164,8 @@ export function groupOpcTimeline<T extends CoreContentBlock = never>(
     const block = reply?.blocks.find((entry) => entry.id === item.blockId);
     if (!reply || !block) return;
     const isAssignmentTool =
-      block.type === 'TOOL_CALL' && block.tool_call_name?.toUpperCase() === 'TEAMASSIGN';
-    const isAssistant = block.type === 'ASSISTANT_MSG';
+      block.type === CHAT_BLOCK_TYPE.TOOL_CALL && block.tool_call_name?.toUpperCase() === OPC_TEAM_ASSIGN_TOOL;
+    const isAssistant = block.type === CHAT_BLOCK_TYPE.ASSISTANT_MSG;
     // 同批委派调用留在团长节点内，派发结果汇总到紧随其后的独立节点。
     if (
       !currentLeader ||
@@ -179,7 +189,7 @@ export function groupOpcTimeline<T extends CoreContentBlock = never>(
 
   return entries.flatMap<OpcGroupedTimelineEntry<T>>((entry) => {
     if (entry.kind !== 'leader') return [entry];
-    if (!entry.content.some((block) => block.type !== 'ASSISTANT_MSG' || block.content.trim())) {
+    if (!entry.content.some((block) => block.type !== CHAT_BLOCK_TYPE.ASSISTANT_MSG || block.content.trim())) {
       return [];
     }
     return [{ kind: 'leader', id: entry.id, reply: entry.reply, content: entry.content }];
@@ -305,43 +315,43 @@ function parseTimestamp(value: unknown): number | undefined {
 }
 
 function sealBlocks(blocks: readonly OpcBlock[]): readonly OpcBlock[] {
-  if (!blocks.some((block) => block.type !== 'TOOL_CALL' && block.streaming)) return blocks;
-  return blocks.map((block) => block.type !== 'TOOL_CALL' && block.streaming ? { ...block, streaming: false } : block);
+  if (!blocks.some((block) => block.type !== CHAT_BLOCK_TYPE.TOOL_CALL && block.streaming)) return blocks;
+  return blocks.map((block) =>
+    block.type !== CHAT_BLOCK_TYPE.TOOL_CALL && block.streaming ? { ...block, streaming: false } : block);
 }
 
 function applyRoundFrame<T extends CoreContentBlock>(draft: Draft<T>, frame: WireFrame): boolean | undefined {
   switch (frame.type) {
-    case 'STATUS':
+    case CHAT_FRAME_TYPE.STATUS:
       if (frame.status !== 'started' || isRoundTerminalStatus(draft.state.status)) return false;
       draft.set('status', 'running');
       return true;
-    case 'ERROR': {
+    case CHAT_FRAME_TYPE.ERROR: {
       const error = readId(frame.error) ?? readId(frame.message) ?? readId(frame.code);
       if (error === undefined) return false;
       draft.set('error', error);
       return true;
     }
-    case 'OPC_TEAM_SUMMARY': {
+    case CHAT_FRAME_TYPE.OPC_TEAM_SUMMARY: {
       const summary = readString(frame.leader_final);
       if (summary === undefined) return false;
       draft.set('summary', summary);
       return true;
     }
-    case 'EXECUTION_USAGE': {
+    case CHAT_FRAME_TYPE.EXECUTION_USAGE: {
       const usage = readUsage(frame.usage);
       if (usage === undefined) return false;
       draft.set('executionUsage', usage);
       return true;
     }
-    case 'SIMULATE_QUESTIONS': {
+    case CHAT_FRAME_TYPE.SIMULATE_QUESTIONS: {
       const questions = readSuggestedQuestions(frame.outputs);
       if (questions.length === 0) return false;
       draft.set('suggestedQuestions', [...(draft.state.suggestedQuestions ?? []), ...questions]);
       return true;
     }
-    case 'TASK_COMPLETED': {
+    case CHAT_FRAME_TYPE.TASK_COMPLETED: {
       const completion = readCompletion(frame);
-      if (!completion) return false;
       if (!draft.state.completion || !sameFields(draft.state.completion, completion)) {
         draft.set('completion', completion);
       }
@@ -353,8 +363,10 @@ function applyRoundFrame<T extends CoreContentBlock>(draft: Draft<T>, frame: Wir
   }
 }
 
-function replyStatus(value: unknown): 'completed' | 'cancelled' | 'error' | 'uncompleted' {
-  if (value === 'completed' || value === 'cancelled' || value === 'error') return value;
+function replyStatus(value: unknown): (typeof OPC_REPLY_TERMINAL_STATUSES)[number] | 'uncompleted' {
+  if (typeof value === 'string' && (OPC_REPLY_TERMINAL_STATUSES as readonly string[]).includes(value)) {
+    return value as (typeof OPC_REPLY_TERMINAL_STATUSES)[number];
+  }
   return 'uncompleted';
 }
 
@@ -365,17 +377,22 @@ function updateTool<T extends CoreContentBlock>(
   type: string,
   sourceId: string,
 ): boolean {
-  if (type !== 'TOOL_CALL' && type !== 'TOOL_CALL_START' && type !== 'TOOL_CALL_END' && type !== 'TOOL_RESPONSE') return false;
+  if (
+    type !== CHAT_FRAME_TYPE.TOOL_CALL &&
+    type !== CHAT_FRAME_TYPE.TOOL_CALL_START &&
+    type !== CHAT_FRAME_TYPE.TOOL_CALL_END &&
+    type !== CHAT_FRAME_TYPE.TOOL_RESPONSE
+  ) return false;
   const assignmentId = JSON.stringify([reply.id, sourceId]);
   const assignment = ownValue(draft.state.assignments, assignmentId);
-  if (reply.status !== 'running' && (type !== 'TOOL_RESPONSE' || !assignment)) return false;
+  if (reply.status !== 'running' && (type !== CHAT_FRAME_TYPE.TOOL_RESPONSE || !assignment)) return false;
 
-  const blockId = JSON.stringify([draft.state.roundKey, reply.id, 'TOOL_CALL', sourceId]);
+  const blockId = JSON.stringify([draft.state.roundKey, reply.id, CHAT_BLOCK_TYPE.TOOL_CALL, sourceId]);
   const index = reply.blocks.findIndex((block) => block.id === blockId);
   const block = reply.blocks[index];
-  const previous = block?.type === 'TOOL_CALL' ? block : undefined;
-  const isResponse = type === 'TOOL_RESPONSE';
-  if (!isResponse && (previous?.inputEnded || (type === 'TOOL_CALL_START' && previous))) return false;
+  const previous = block?.type === CHAT_BLOCK_TYPE.TOOL_CALL ? block : undefined;
+  const isResponse = type === CHAT_FRAME_TYPE.TOOL_RESPONSE;
+  if (!isResponse && (previous?.inputEnded || (type === CHAT_FRAME_TYPE.TOOL_CALL_START && previous))) return false;
 
   const toolName = readId(frame.tool_call_name) ?? previous?.tool_call_name ?? readId(frame.tool_result_name);
   const delta = isResponse ? previous?.delta : (asRecord(frame.delta) ?? previous?.delta);
@@ -383,16 +400,17 @@ function updateTool<T extends CoreContentBlock>(
     ? (previous?.input !== undefined ? previous.input : frame.input)
     : (frame.input !== undefined ? frame.input : previous?.input);
   const output = frame.output !== undefined ? frame.output : previous?.output;
-  const isTeamAssign = toolName?.toUpperCase() === 'TEAMASSIGN';
-  const finalInput = type === 'TOOL_CALL_END' && isTeamAssign && reply.role === 'leader' && !assignment
-    ? asRecord(frame.input)
-    : undefined;
+  const isTeamAssign = toolName?.toUpperCase() === OPC_TEAM_ASSIGN_TOOL;
+  const finalInput =
+    type === CHAT_FRAME_TYPE.TOOL_CALL_END && isTeamAssign && reply.role === OPC_AGENT_ROLE.LEADER && !assignment
+      ? asRecord(frame.input)
+      : undefined;
   const dispatchMember = readId(finalInput?.member);
   const status = assignment || dispatchMember
     ? 'success'
     : (readId(frame.state) ?? readId(frame.status) ?? previous?.state);
-  const inputEnded = type === 'TOOL_CALL_END' ? true : previous?.inputEnded;
-  const inputComplete = type === 'TOOL_CALL_END' || isResponse ? true : previous?.inputComplete;
+  const inputEnded = type === CHAT_FRAME_TYPE.TOOL_CALL_END ? true : previous?.inputEnded;
+  const inputComplete = type === CHAT_FRAME_TYPE.TOOL_CALL_END || isResponse ? true : previous?.inputComplete;
   const responseReceived = isResponse ? true : previous?.responseReceived;
   const returncode = readNumber(frame.returncode) ?? readString(frame.returncode) ?? previous?.returncode;
   const stdout = readString(frame.stdout) ?? previous?.stdout;
@@ -416,7 +434,7 @@ function updateTool<T extends CoreContentBlock>(
   if (changed) {
     const nextBlock: OpcToolBlock = {
       id: blockId,
-      type: 'TOOL_CALL',
+      type: CHAT_BLOCK_TYPE.TOOL_CALL,
       sourceId,
       tool_call_name: toolName,
       ...(delta !== undefined ? { delta } : {}),
@@ -432,7 +450,7 @@ function updateTool<T extends CoreContentBlock>(
       ...(error !== undefined ? { error } : {}),
     };
     draft.putBlock(reply, index, nextBlock);
-    if (index === -1 && reply.role === 'leader') {
+    if (index === -1 && reply.role === OPC_AGENT_ROLE.LEADER) {
       draft.appendTimeline({ kind: 'leader', replyId: reply.id, blockId });
     }
   }
@@ -461,16 +479,16 @@ function applyReplyFrame<T extends CoreContentBlock>(
   if (!replyId) return false;
   const reply = ownValue(draft.state.replies, replyId);
 
-  if (frame.type === 'OPC_AGENT_REPLY_START') {
+  if (frame.type === CHAT_FRAME_TYPE.OPC_AGENT_REPLY_START) {
     const role = opc?.agent_role;
     const member = readId(opc?.agent_id);
-    if (reply || !member || (role !== 'leader' && role !== 'worker')) return false;
+    if (reply || !member || (role !== OPC_AGENT_ROLE.LEADER && role !== OPC_AGENT_ROLE.WORKER)) return false;
     if (draft.state.status === 'idle') draft.set('status', 'running');
     draft.putReply({
       id: replyId, member, role, name: readId(frame.name) ?? member, avatarUrl: readId(opc?.agent_avatar_url),
       status: 'running', startedAt: parseTimestamp(frame.created_at), blocks: [],
     });
-    if (role === 'worker') {
+    if (role === OPC_AGENT_ROLE.WORKER) {
       // The protocol runs a member's assignments in dispatch order.
       const assignment = Object.values(draft.state.assignments).find((item) => item?.member === member && !item.replyId && !item.result);
       if (assignment) draft.putAssignment({ ...assignment, replyId });
@@ -478,24 +496,24 @@ function applyReplyFrame<T extends CoreContentBlock>(
     return true;
   }
   if (!reply) return false;
-  if (frame.type === 'OPC_AGENT_REPLY_END') {
+  if (frame.type === CHAT_FRAME_TYPE.OPC_AGENT_REPLY_END) {
     if (reply.status !== 'running') return false;
     const endedAt = parseTimestamp(frame.created_at);
     const durationMs = endedAt !== undefined && reply.startedAt !== undefined && endedAt >= reply.startedAt
       ? endedAt - reply.startedAt
       : undefined;
     draft.putReply({ ...reply, status: replyStatus(frame.status), durationMs, blocks: sealBlocks(reply.blocks) });
-    if (reply.role === 'worker') draft.appendTimeline({ kind: 'report', replyId });
+    if (reply.role === OPC_AGENT_ROLE.WORKER) draft.appendTimeline({ kind: 'report', replyId });
     return true;
   }
 
-  const workerFrame = frame.type.startsWith('WORKER_');
-  if (workerFrame !== (reply.role === 'worker')) return false;
-  const type = workerFrame ? frame.type.slice('WORKER_'.length) : frame.type;
-  const sourceId = (type === 'TOOL_RESPONSE' ? readId(frame.tool_call_id) : undefined) ?? readId(frame.id);
+  const workerFrame = frame.type.startsWith(OPC_WORKER_FRAME_PREFIX);
+  if (workerFrame !== (reply.role === OPC_AGENT_ROLE.WORKER)) return false;
+  const type = workerFrame ? frame.type.slice(OPC_WORKER_FRAME_PREFIX.length) : frame.type;
+  const sourceId = (type === CHAT_FRAME_TYPE.TOOL_RESPONSE ? readId(frame.tool_call_id) : undefined) ?? readId(frame.id);
   if (!sourceId) return false;
-  const blockType = type.replace(/_(START|END)$/, '');
-  if (blockType !== 'ASSISTANT_MSG' && blockType !== 'THINK_MSG') {
+  const { type: blockType, phase } = getLifecycle(type);
+  if (blockType !== CHAT_BLOCK_TYPE.ASSISTANT_MSG && blockType !== CHAT_BLOCK_TYPE.THINK_MSG) {
     return updateTool(draft, reply, frame, type, sourceId);
   }
   if (reply.status !== 'running') return false;
@@ -504,18 +522,18 @@ function applyReplyFrame<T extends CoreContentBlock>(
   const index = reply.blocks.findIndex((block) => block.id === blockId);
   const block = reply.blocks[index];
   const previous = block?.type === blockType ? block : undefined;
-  if (previous && (!previous.streaming || type.endsWith('_START'))) return false;
+  if (previous && (!previous.streaming || phase === 'START')) return false;
 
   const oldText = previous?.content ?? '';
   const patch = event.text;
   const content = patch?.mode === 'replace' ? patch.text : oldText + (patch?.text ?? '');
-  const streaming = !type.endsWith('_END');
+  const streaming = phase !== 'END';
   if (previous && content === oldText && streaming === previous.streaming) return true;
   draft.putBlock(reply, index, { id: blockId, sourceId, type: blockType, content, streaming });
-  if (index === -1 && reply.role === 'leader') {
+  if (index === -1 && reply.role === OPC_AGENT_ROLE.LEADER) {
     draft.appendTimeline({ kind: 'leader', replyId, blockId });
   }
-  if (reply.role === 'worker' && blockType === 'ASSISTANT_MSG' && content.trim()) {
+  if (reply.role === OPC_AGENT_ROLE.WORKER && blockType === CHAT_BLOCK_TYPE.ASSISTANT_MSG && content.trim()) {
     draft.appendTimeline({ kind: 'report', replyId });
   }
   return true;
@@ -557,7 +575,7 @@ export function reduceOpcRound<T extends CoreContentBlock = never>(
         if (metadata.intent) intents.push(metadata.intent);
         continue;
       }
-      if (event.frame.type === 'ASK_USER_QUESTION') {
+      if (event.frame.type === CHAT_FRAME_TYPE.ASK_USER_QUESTION) {
         const list = draft.state.contentList ?? [];
         const question = readQuestionUpdate(list, event.frame, (type, sourceId) =>
           JSON.stringify([draft.state.roundKey, type, sourceId ?? null, list.length]));

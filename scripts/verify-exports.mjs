@@ -23,18 +23,21 @@ for (const name of [
   'MessageItem', 'UserMessage', 'AiMessage', 'ChatErrorNotice', 'SystemMessage', 'MessageContentList',
   'MessageContentItem', 'MessageCollapse', 'ThinkContent', 'AssistantContent',
   'ToolCallMsg', 'ToolCallResponse', 'ToolExecutionCard', 'formatToolDetail', 'isToolExecutionFailed', 'getToolOutputDetails',
-  'ContextCompressContent', 'AskUserQuestionContent',
-  'TaskCompletedSplit', 'MultiSubAgentCard', 'SubAgentListItem', 'MessageActions',
+  'ContextCompressContent', 'AskUserQuestionContent', 'UserQuestionInput', 'UserQuestionAnswerPreview',
+  'TaskCompletedSplit', 'MultiSubAgentCard', 'SubAgentListItem', 'RandomNumAvatar', 'MessageActions',
   'SuggestedQuestions', 'ChatCompletedResult', 'MessageFileCard', 'MessageFileList',
   'SkillOutputCard', 'OutputFilesCollapse',
   'MarkdownViewer', 'StreamingMarkdownRenderer', 'StreamingTextRenderer', 'MarkdownCodeBlock',
   'CodeViewer', 'ReferenceAnchor',
   'OpcAnswer', 'OpcRound', 'OpcTimeline', 'OpcExpertPanel', 'OpcAvatar', 'OpcStatus',
+  'getOpcExpertStatus', 'getOpcExecutionTarget',
 ]) assert.ok(ui[name], 'Missing UI export: ' + name);
 assert.equal(testCoreSse(), 'core-sse:ok');
 assert.equal(testCoreDetail(), 'core-detail:ok');
 for (const name of ['ChatExample', 'FeedbackForm', 'FeedbackModal']) assert.equal(ui[name], undefined);
 assert.match(renderToStaticMarkup(createElement(ui.AiMessage, { title: 'Consumer UI' })), /Consumer UI/);
+assert.match(renderToStaticMarkup(createElement(ui.UserQuestionInput, { question: { question: '选择模式', options: [{ id: 'a', text: 'A' }] }, onSubmit() {} })), /选择模式/);
+assert.match(renderToStaticMarkup(createElement(ui.RandomNumAvatar, { num: 7 })), /data:image\/svg\+xml/);
 const css = readFileSync(join(root, 'dist/chat-ui.css'), 'utf8');
 assert.match(css, /--finwork-primary-color/);
 assert.doesNotMatch(css, /\.ant-btn|:root|#1890ff|#a30030/i);
@@ -48,10 +51,19 @@ try {
   const detail = pathToFileURL(join(isolated, 'dist/chat/core-detail.js')).href;
   const check = [
     "import assert from 'node:assert/strict';",
-    'import { testCoreSse, decodeFrame, createRound, reduceRound, reduceStreamBatch, resolveOpcExecution, getCommandToolName, isOpcBlockStreaming, groupOpcTimeline } from ' + JSON.stringify(sse) + ';',
+    'import { testCoreSse, decodeFrame, createRound, reduceRound, reduceStreamBatch, resolveOpcExecution, getCommandToolName, isOpcBlockStreaming, groupOpcTimeline, CHAT_FRAME_TYPE, CHAT_BLOCK_TYPE, OPC_WORKER_FRAME_PREFIX, SUBAGENT_FRAME_PREFIX, OPC_TEAM_ASSIGN_TOOL, OPC_AGENT_ROLE, ROUND_TERMINAL_STATUSES, OPC_REPLY_TERMINAL_STATUSES, TASK_FILE_SOURCE } from ' + JSON.stringify(sse) + ';',
     'import { testCoreDetail, parseDetailFrames, replayTaskRecords } from ' + JSON.stringify(detail) + ';',
     "assert.equal(testCoreSse(), 'core-sse:ok');",
     "assert.equal(testCoreDetail(), 'core-detail:ok');",
+    "assert.equal(CHAT_FRAME_TYPE.TASK_COMPLETED, 'TASK_COMPLETED');",
+    "assert.equal(CHAT_BLOCK_TYPE.CONTEXT_COMPRESS, 'CONTEXT_COMPRESS');",
+    "assert.equal(OPC_WORKER_FRAME_PREFIX, 'WORKER_');",
+    "assert.equal(SUBAGENT_FRAME_PREFIX, 'SUBAGENT_');",
+    "assert.equal(OPC_TEAM_ASSIGN_TOOL, 'TEAMASSIGN');",
+    "assert.equal(OPC_AGENT_ROLE.LEADER, 'leader');",
+    "assert.deepEqual(ROUND_TERMINAL_STATUSES, ['success', 'uncompleted', 'cancelled', 'timeout', 'error']);",
+    "assert.deepEqual(OPC_REPLY_TERMINAL_STATUSES, ['completed', 'cancelled', 'error']);",
+    "assert.equal(TASK_FILE_SOURCE.OUT, 'OUT-01');",
     "assert.equal(getCommandToolName('bash'), 'BASH');",
     "assert.equal(isOpcBlockStreaming({ id: 'b', type: 'TOOL_CALL', sourceId: 's' }), true);",
     "assert.deepEqual(groupOpcTimeline(createRound({ roundKey: 'g', kind: 'opc' })), []);",

@@ -21,6 +21,8 @@ export const REFERENCE_ANCHOR_SOURCE =
 export const normalizeRefId = (referenceId: string): string => referenceId.replace(/：/g, ':');
 
 /** 一条引用锚点：referenceId + 该锚点分配的展示下标 idx */
+import { CHAT_BLOCK_TYPE } from '../../core-sse/constants';
+
 export interface MessageReferenceAnchor {
   referenceId: string;
   idx: number;
@@ -264,7 +266,7 @@ export const buildRoundRefAnchors = (
   const anchors: MessageReferenceAnchor[] = [];
   let idx = 0;
   for (const item of contentList ?? []) {
-    if (!item || item.type !== 'ASSISTANT_MSG' || !item.content) continue;
+    if (!item || item.type !== CHAT_BLOCK_TYPE.ASSISTANT_MSG || !item.content) continue;
     for (const referenceId of extractRefIdsFromText(item.content)) {
       idx += 1;
       anchors.push({ referenceId, idx });
@@ -303,7 +305,7 @@ export const buildRefAnchorsByContentId = (
   const result: Record<string, MessageReferenceAnchor[]> = {};
   let idx = 0;
   for (const item of contentList ?? []) {
-    if (!item || item.type !== 'ASSISTANT_MSG' || !item.content) continue;
+    if (!item || item.type !== CHAT_BLOCK_TYPE.ASSISTANT_MSG || !item.content) continue;
     const own: MessageReferenceAnchor[] = [];
     for (const referenceId of extractRefIdsFromText(item.content)) {
       idx += 1;

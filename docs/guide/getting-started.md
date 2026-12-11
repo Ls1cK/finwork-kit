@@ -68,7 +68,7 @@ Kit 组件沿用宿主外层 `ConfigProvider` 的语言（`locale`）、文字�
 
 使用 `antd/dist/antd.variable.css` 配合 `ConfigProvider.config({ theme })` 时，Kit 会自动尝试回退读取 `--ant-primary-color`、`--ant-success-color`、`--ant-warning-color`、`--ant-error-color`、`--ant-info-color`。同时 `--finwork-*` 优先级高于 `--ant-*`，可在 `:root` 或局部容器上显式覆盖并作用于其后代。
 
-> **弹层容器注意点**：`ReferenceAnchor`（`Popover`）、`SubAgentListItem`（`Popover`）与 `OpcExpertPanel`（`Select`）会通过 Portal 渲染弹层。若主题变量写在局部容器而非 `:root`，请通过宿主 `ConfigProvider` 的 `getPopupContainer` 将弹层挂载到该容器内，确保颜色与暗黑主题变量正常继承。
+> **弹层容器注意点**：`ReferenceAnchor`（`Popover`）、`SubAgentListItem`（`Popover`）与 `OpcExpertPanel`（`Select` / `Dropdown`）会通过 Portal 渲染弹层。若主题变量写在局部容器而非 `:root`，请通过宿主 `ConfigProvider` 的 `getPopupContainer` 将弹层挂载到该容器内，确保颜色与暗黑主题变量正常继承。
 
 ### 支持的 CSS 变量
 
@@ -90,6 +90,8 @@ Kit 组件沿用宿主外层 `ConfigProvider` 的语言（`locale`）、文字�
 | `--finwork-warning-color` | `--ant-warning-color` / `#faad14` | 警告、超时、未完成与技能调试边框 |
 | `--finwork-error-color` | `--ant-error-color` / `#ff4d4f` | 错误状态与失败高亮 |
 | `--finwork-info-color` | `--ant-info-color` / `#1890ff` | 运行中、压缩中与单选选中态 |
+| `--finwork-info-bg` | `rgba(22, 119, 255, 0.1)` | 对话内追问回答回显底色（现代浏览器回退至 `color-mix()`） |
+| `--finwork-shadow-input` | `0 4px 16px rgba(0, 0, 0, 0.08)` | `UserQuestionInput` 交互追问卡片阴影 |
 | `--finwork-purple-color` | `#d75cff` | OPC 团长角色徽章语义色 |
 | `--finwork-code-bg-color` | `#1e1e1e` | 代码块深色背景 |
 | `--finwork-code-text-color` | `#d4d4d4` | 代码块默认文字色 |

@@ -1,4 +1,5 @@
 import type { AnswerMetadata } from './answer.js';
+import type { ROUND_TERMINAL_STATUSES } from './constants.js';
 
 export type RoundKind = 'ordinary' | 'opc';
 export type WireFrame = Readonly<Record<string, unknown> & { type: string }>;
@@ -47,7 +48,7 @@ export type RoundEvent<T extends CoreContentBlock = never> =
   | InputEndEvent
   | UserAnswerEvent;
 
-export type RoundTerminalStatus = 'success' | 'uncompleted' | 'cancelled' | 'timeout' | 'error';
+export type RoundTerminalStatus = (typeof ROUND_TERMINAL_STATUSES)[number];
 export type RoundStatus = 'idle' | 'running' | RoundTerminalStatus;
 
 export interface RoundCompletion {

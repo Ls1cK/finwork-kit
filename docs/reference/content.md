@@ -18,7 +18,7 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 | `THINK_MSG` | `ThinkContent` | 读取 `content`，按 `isStreaming` 控制扫光标题；默认流式纯文本 |
 | `ASSISTANT_MSG` | `AssistantContent` | 读取 `content.trim()`（为空隐藏），默认使用 `StreamingMarkdownRenderer` 并支持引用编号 |
 | `TOOL_CALL` | `ToolExecutionCard` | **命令工具**（`BASH` / `EXECUTE_SHELL_COMMAND` / `EXECUTE_PYTHON_CODE`）按生命周期阶段显示文案并合并 `input`/`delta`/`output`/`stdout`/`stderr`/`returncode`/`error`；**内置工具**（`READ` / `WRITE` / `EDIT` / `GREP` / `GLOB` / `SKILL` / `TEAMASSIGN` 等）自动匹配中文状态文案与图标；**MCP 工具**（`mcp__<server>__<tool>`）解析并展示服务名与工具名；支持通过 `isToolExecutionFailed` 与 `getToolOutputDetails` 统一展示失败状态与输出详情 |
-| `TOOL_RESPONSE` | `ToolCallResponse` | 兼容独立结果文本展示；仅在 `tool_result_name` 匹配 `Bash` 且 `output` 为非空字符串时默认渲染（命令工具在已合并到 `TOOL_CALL` 后无需单独渲染） |
+| `TOOL_RESPONSE` | `ToolExecutionCard`（命令工具） / 隐藏（非命令） | 当无前置 `TOOL_CALL` 的独立命令 `TOOL_RESPONSE`（`BASH` / `EXECUTE_SHELL_COMMAND` / `EXECUTE_PYTHON_CODE`）存在时，默认使用 `ToolExecutionCard` 渲染执行详情与状态（已合并到前置 `TOOL_CALL` 时不重复渲染）；非命令 `TOOL_RESPONSE` 默认隐藏，同时仍保留旧 `ToolCallResponse` 导出以兼容自定义渲染器 |
 | `SUBAGENTS` | `MultiSubAgentCard` | 读取 `subAgentRenderConfig.subAgentList`，点击单项触发 `onSubAgentSelect(subagent, item)` |
 | `CONTEXT_COMPRESS` | `ContextCompressContent` | 根据 `contextCompressStatus`、`isAnswerStreaming`、`isLatestContextCompress` 映射为压缩中/成功/失败/未完成 |
 | `ASK_USER_QUESTION` | `AskUserQuestionContent` | 读取 `question`、`options` 与 `userAnswer`；仅当 `userAnswer` 非空时回显已答卡片 |
@@ -110,8 +110,9 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 | renderReference | `(anchor: MessageReferenceAnchor) => ReactNode` | — | 接管引用角标渲染（通常返回 `ReferenceAnchor`） |
 | onCopy | `(text: string) => void \| Promise<void>` | — | 接管代码块与工具详情复制动作 |
 | contentExpandedMap | `Readonly<Record<string, boolean>>` | — | 跨条目展开映射表 |
-| onContentExpandedChange | `(key: string, expanded: boolean) => void` | — | 受控折叠变更回调（使用 `getContentCollapseKey(item)`；旧工具参数/输出分别为 `${key}_input`/`${key}_output`） |
+| onContentExpandedChange | `(key: string, expanded: boolean) => void` | — | 受控折叠变更回调（命令工具使用 `getContentKey(item)`，其余使用 `getContentCollapseKey(item)`；旧工具参数/输出分别为 `${key}_input`/`${key}_output`） |
 | onSubAgentSelect | `(subagent: SubAgent, item: T) => void` | — | 点击子智能体卡片回调 |
+| sendIcon | `ReactNode` | `SendOutlined` | 透传给内置 `AskUserQuestionContent` 的文本回答框右侧图标插槽 |
 
 ### ToolExecutionCard
 
@@ -155,13 +156,35 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 | label | `ReactNode` | 按状态生成默认文案 | 自定义状态文本 |
 | icon | `ReactNode` | 按状态生成默认图标 | 自定义状态图标 |
 
-### AskUserQuestionContent
+### AskUserQuestionContent 与 UserQuestionAnswerPreview
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | question | `string` | 必填 | 提问标题 |
 | options | `readonly { id: string; text: string }[]` | `[]` | 选项列表（以只读单选回显） |
 | answer | `{ optionId?: string; userMessage?: string }` | — | 已选选项或自由文本回答；两者均为空时不渲染 |
+| sendIcon | `ReactNode` | `SendOutlined` | 文本回答框右侧图标插槽 |
+
+### UserQuestionInput
+
+纯 props 驱动的交互式追问输入卡片，支持数字键 `1..N` 选选项与 `~`/`\`` 聚焦输入框快捷键、防重复提交锁及失败回滚：
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| question | `UserQuestionItem` | 必填 | 追问描述（兼容 `PendingQuestion`） |
+| onSubmit | `(answer: UserQuestionSubmitPayload) => Promise<void> \| void` | 必填 | 提交选项或自由文本回调 |
+| sendIcon | `ReactNode` | `SendOutlined` | 自定义发送图标 |
+| onError | `(error: unknown) => void` | Antd `message.error` | 提交异常处理回调 |
+| enableShortcuts | `boolean` | `true` | 是否启用全局键盘快捷键及快捷键提示 |
+
+### RandomNumAvatar
+
+支持 `className` 与 `style`：
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| num | `number` | — | 基于 `0..299` 取模生成的确定性黑白线稿头像；缺失或非有限数时回退渲染 `fallback` |
+| fallback | `ReactNode` | `null` | `num` 缺失、非有限数或生成异常时的兜底内容 |
 
 ### MessageCollapse
 
@@ -201,8 +224,8 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 
 | 函数 | 参数 | 返回值 | 说明 |
 | --- | --- | --- | --- |
-| `getContentKey` | `item: MessageContent` | `string` | 返回 `` `${item.type}_${item.msg_content_id || item.id}` ``，作为列表项默认 React key |
-| `getContentCollapseKey` | `item: MessageContent` | `string` | 返回 `` `${item.id || item.msg_content_id}_${item.type}` ``，与 `MessageContentList` 的 `contentExpandedMap` / `onContentExpandedChange` 保持同规则 |
+| `getContentKey` | `item: MessageContent` | `string` | 返回 `` `${item.type}_${item.msg_content_id || item.id}` ``，用作列表项 React key 及命令工具受控折叠 key |
+| `getContentCollapseKey` | `item: MessageContent` | `string` | 返回 `` `${item.id || item.msg_content_id}_${item.type}` ``，用于非命令工具、思考块与子智能体的受控折叠 key |
 | `isToolExecutionFailed` | `item: MessageContent` | `boolean` | 统一判定工具是否失败（覆盖 `state`/`status`、`error` 与非零 `returncode`） |
 | `getToolOutputDetails` | `item: MessageContent` | `ToolExecutionDetail[]` | 提取并去重工具的 `output` / `stdout` / `stderr` / `error` 详情段 |
 | `formatToolDetail` | `value: unknown` | `string \| undefined` | 将工具参数或输出格式化为字符串（对象自动 `JSON.stringify(..., 2)`） |

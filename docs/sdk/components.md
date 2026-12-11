@@ -119,7 +119,7 @@ export function OrdinaryAnswer({
 ```
 
 - `conclusionId`：通常在回答进入最终总结阶段后，传入最后一条正文 `msg_content_id || id` 以自动折叠前置过程；未指定时列表按原序平铺。
-- `state.pendingQuestion`：流式提问阶段由宿主根据 `state.pendingQuestion` 渲染交互输入表单，提交确认后调用[提交追问答案](/sdk/overview#提交追问答案)；提交后的答案会作为 `ASK_USER_QUESTION` 自动出现在 `contentList` 中回显。
+- `state.pendingQuestion`：流式提问阶段由宿主渲染 `UserQuestionInput`（`onSubmit` 调用提交接口并在成功后调用[提交追问答案](/sdk/overview#提交追问答案)）；提交后的答案会作为 `ASK_USER_QUESTION` 自动出现在 `contentList` 中，由 `UserQuestionAnswerPreview` / `AskUserQuestionContent` 回显。
 
 ---
 
@@ -138,6 +138,7 @@ import {
 } from '@lz19.02/finwork-kit/chat/core-sse';
 import {
   ChatCompletedResult,
+  getOpcExpertStatus,
   MessageContentList,
   OpcAnswer,
   OpcExpertPanel,
@@ -152,7 +153,7 @@ const statusLabels: Record<OpcReply['status'] | 'idle', string> = {
   idle: '等待执行',
   running: '执行中',
   completed: '已完成',
-  cancelled: '已取消',
+  cancelled: '已中断',
   uncompleted: '未完成',
   error: '执行失败',
 };
@@ -269,7 +270,7 @@ export function OpcAnswerWithDetails({ state }: { state: OpcRoundState }) {
             .map((item) => ({ id: item.id, prompt: item.prompt }))}
           taskId={execution.assignment?.id ?? target?.id}
           onTaskChange={(assignmentId) => setTarget({ kind: 'assignment', id: assignmentId })}
-          status={describeStatus(activeReply?.status ?? 'idle')}
+          status={getOpcExpertStatus(activeReply, execution.assignment, state.status === 'running') ?? describeStatus('idle')}
           headerAction={<button type="button" onClick={() => setTarget(undefined)}>关闭</button>}
           style={{ height: 480 }}
         >

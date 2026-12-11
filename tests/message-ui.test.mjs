@@ -423,10 +423,19 @@ test('ChatErrorNotice unifies AiMessage and OpcAnswer error presentation and sup
 
 test('controlled expansion and callbacks work without a Provider', async () => {
   const window = new Window();
+  const openedChannels = [];
+  const NativeMessageChannel = globalThis.MessageChannel;
+  class TrackedMessageChannel extends NativeMessageChannel {
+    constructor() {
+      super();
+      openedChannels.push(this);
+    }
+  }
   const globals = {
     window, document: window.document, navigator: window.navigator,
     HTMLElement: window.HTMLElement, Element: window.Element, SVGElement: window.SVGElement,
     Node: window.Node, ShadowRoot: window.ShadowRoot,
+    MessageChannel: TrackedMessageChannel,
     getComputedStyle: window.getComputedStyle.bind(window),
     requestAnimationFrame: window.requestAnimationFrame.bind(window),
     cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
@@ -503,16 +512,25 @@ test('controlled expansion and callbacks work without a Provider', async () => {
     };
     const panel = (taskId) => h(ui.OpcExpertPanel, { ...panelProps, taskId }, '执行详情');
     await render(panel('first'));
-    const taskPicker = container.querySelector('input[aria-label="选择任务"]');
-    await act(async () => taskPicker.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
-    assert.equal(taskPicker.getAttribute('aria-expanded'), 'true');
-    assert.ok(document.querySelector('[role="option"][aria-label="任务 02，核对资料"]'));
-    await click(document.querySelector('.ant-select-item-option[title="核对资料"]'));
+    const taskTrigger = container.querySelector('button[aria-haspopup="menu"]');
+    assert.ok(taskTrigger);
+    assert.equal(taskTrigger.getAttribute('aria-label'), '选择任务，当前任务 01，查阅资料');
+    assert.match(taskTrigger.textContent, /#01/);
+    assert.match(taskTrigger.textContent, /查阅资料/);
+    await click(taskTrigger);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    assert.equal(taskTrigger.getAttribute('aria-expanded'), 'true');
+    const secondTaskItem = [...container.querySelectorAll('.ant-dropdown-menu-item')].find((el) =>
+      el.textContent?.includes('02') && el.textContent?.includes('核对资料'),
+    );
+    assert.ok(secondTaskItem);
+    await click(secondTaskItem);
     assert.equal(selected.at(-1), 'second');
-    const taskSelection = taskPicker.closest('.ant-select');
-    assert.match(taskSelection.textContent, /查阅资料/);
+    assert.equal(taskTrigger.getAttribute('aria-expanded'), 'false');
     await render(panel('second'));
-    assert.match(taskSelection.textContent, /核对资料/);
+    const nextTaskTrigger = container.querySelector('button[aria-haspopup="menu"]');
+    assert.match(nextTaskTrigger.textContent, /#02/);
+    assert.match(nextTaskTrigger.textContent, /核对资料/);
 
     await render(h(ui.MessageActions, { actions: [{ key: 'feedback', label: '反馈', onClick: () => selected.push('feedback') }] }));
     await click(container.querySelector('button'));
@@ -558,6 +576,10 @@ test('controlled expansion and callbacks work without a Provider', async () => {
     assert.equal(document.querySelector('a[href^="javascript:"]'), null);
   } finally {
     await act(async () => root.unmount());
+    for (const channel of openedChannels) {
+      channel.port1.close();
+      channel.port2.close();
+    }
     await window.happyDOM.close();
     for (const [key, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -679,7 +701,7 @@ test('MessageContentList renders tool details, failed status and reference cards
       { id: 'bash', type: 'TOOL_CALL', tool_call_name: 'BASH', delta: { command: 'cat notes.md' } },
     ],
     streamingAssistantContentId: 'mcp',
-    contentExpandedMap: { bash_TOOL_CALL: true },
+    contentExpandedMap: { TOOL_CALL_bash: true },
     onContentExpandedChange() {},
   });
   assert.match(incrementalTools, /正在调用 MCP : documents - search/);
@@ -951,7 +973,7 @@ test('ToolExecutionCard and command lifecycle rendering support preview trimming
       inputComplete: true, responseReceived: true, returncode: 1,
       input: { code: '1/0' }, output: 'ZeroDivisionError', stderr: 'ZeroDivisionError',
     }],
-    contentExpandedMap: { c3_TOOL_CALL: true },
+    contentExpandedMap: { TOOL_CALL_c3: true },
     onContentExpandedChange() {},
   });
   assert.match(failedPy, /代码执行失败/);
@@ -1363,6 +1385,224 @@ test('OutputFilesCollapse supports inline file list, path/time formatting, colla
     assert.equal(headerToggle.getAttribute('aria-expanded'), 'false');
     assert.equal(rows().length, 0);
     assert.deepEqual(expandedEvents, [false]);
+  } finally {
+    await act(async () => root.unmount());
+    for (const channel of openedChannels) {
+      channel.port1.close();
+      channel.port2.close();
+    }
+    await window.happyDOM.close();
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+});
+
+test('UserQuestionInput, UserQuestionAnswerPreview, RandomNumAvatar, command collapse key and getOpcExpertStatus', async () => {
+  assert.equal(html(ui.UserQuestionAnswerPreview, { question: 'q', options: [], answer: { userMessage: '  ' } }), '');
+  const customSend = h('span', { 'data-testid': 'custom-send' }, '发送');
+  const previewMarkup = html(ui.UserQuestionAnswerPreview, {
+    question: '请选择导出格式',
+    options: [{ id: 'pdf', text: 'PDF' }, { id: 'word', text: 'Word' }],
+    answer: { optionId: 'pdf', userMessage: '  附带目录  ' },
+    sendIcon: customSend,
+  });
+  assert.match(previewMarkup, /请选择导出格式/);
+  assert.match(previewMarkup, /附带目录/);
+  assert.match(previewMarkup, /data-testid="custom-send"/);
+  assert.match(
+    html(ui.AskUserQuestionContent, {
+      question: '补充信息',
+      options: [],
+      answer: { userMessage: '已补充' },
+      sendIcon: customSend,
+    }),
+    /data-testid="custom-send"/,
+  );
+  assert.match(
+    html(ui.MessageContentList, {
+      list: [{
+        id: 'q1',
+        type: 'ASK_USER_QUESTION',
+        question: '列表透传追问',
+        options: [],
+        userAnswer: { userMessage: '已通过列表回答' },
+      }],
+      sendIcon: customSend,
+    }),
+    /data-testid="custom-send"/,
+  );
+  assert.match(
+    html(ui.OpcAnswer, {
+      timeline: [],
+      contentList: [{
+        id: 'q2',
+        type: 'ASK_USER_QUESTION',
+        question: 'OPC透传追问',
+        options: [],
+        userAnswer: { userMessage: '已通过OPC回答' },
+      }],
+      sendIcon: customSend,
+    }),
+    /data-testid="custom-send"/,
+  );
+
+  assert.match(html(ui.RandomNumAvatar, { num: 7 }), /data:image\/svg\+xml;utf8,/);
+  assert.equal(html(ui.RandomNumAvatar, { num: 7 }), html(ui.RandomNumAvatar, { num: 307 }));
+  const styledAvatar = html(ui.RandomNumAvatar, {
+    num: 7,
+    className: 'custom-avatar',
+    style: { fontSize: '32px' },
+  });
+  assert.match(styledAvatar, /class="custom-avatar"/);
+  assert.match(styledAvatar, /width:1em;height:1em;font-size:32px/);
+  assert.equal(html(ui.RandomNumAvatar, {}), '');
+  assert.equal(
+    html(ui.RandomNumAvatar, { num: Number.NaN, fallback: h('span', { 'data-testid': 'avatar-fallback' }, 'FB') }),
+    '<span data-testid="avatar-fallback">FB</span>',
+  );
+
+  assert.deepEqual(ui.getOpcExpertStatus({ status: 'cancelled' }, undefined, true), {
+    status: 'cancelled',
+    label: '已中断',
+  });
+  assert.deepEqual(ui.getOpcExpertStatus({ status: 'running' }, undefined, false), {
+    status: 'uncompleted',
+    label: '未完成',
+  });
+  assert.deepEqual(ui.getOpcExpertStatus(undefined, { id: 'a1', result: { state: 'success' } }, false), {
+    status: 'completed',
+    label: '已完成',
+  });
+  assert.deepEqual(ui.getOpcExpertStatus(undefined, { id: 'a1', result: { state: 'error' } }, false), {
+    status: 'error',
+    label: '执行失败',
+  });
+  assert.deepEqual(ui.getOpcExpertStatus(undefined, { id: 'a1' }, false), {
+    status: 'uncompleted',
+    label: '无结束记录',
+  });
+  assert.equal(ui.getOpcExpertStatus(undefined, { id: 'a1' }, true), undefined);
+  assert.deepEqual(ui.getOpcExecutionTarget('reply-1', { id: 'assign-1' }), {
+    kind: 'assignment',
+    id: 'assign-1',
+  });
+  assert.deepEqual(ui.getOpcExecutionTarget('reply-1'), { kind: 'reply', id: 'reply-1' });
+
+  const window = new Window();
+  const openedChannels = [];
+  const NativeMessageChannel = globalThis.MessageChannel;
+  class TrackedMessageChannel extends NativeMessageChannel {
+    constructor() {
+      super();
+      openedChannels.push(this);
+    }
+  }
+  const globals = {
+    window, document: window.document, navigator: window.navigator,
+    HTMLElement: window.HTMLElement, Element: window.Element, SVGElement: window.SVGElement,
+    HTMLInputElement: window.HTMLInputElement, HTMLTextAreaElement: window.HTMLTextAreaElement,
+    Node: window.Node, ShadowRoot: window.ShadowRoot,
+    Event: window.Event, KeyboardEvent: window.KeyboardEvent, InputEvent: window.InputEvent,
+    MessageChannel: TrackedMessageChannel,
+    getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const originals = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    const click = async (element) => act(async () => element.dispatchEvent(new window.MouseEvent('click', { bubbles: true })));
+
+    // Command tool uses getContentKey (TOOL_CALL_<id>), non-command uses getContentCollapseKey (<id>_TOOL_CALL)
+    const collapseToggles = [];
+    await act(async () => root.render(h(ui.MessageContentList, {
+      list: [
+        { id: 'cmd1', type: 'TOOL_CALL', tool_call_name: 'BASH', input: { command: 'ls' } },
+        { id: 'read1', type: 'TOOL_CALL', tool_call_name: 'READ', input: { file_path: '/a.md' } },
+      ],
+      contentExpandedMap: {},
+      onContentExpandedChange: (key, next) => collapseToggles.push([key, next]),
+    })));
+    const headers = [...container.querySelectorAll('.ant-collapse-header')];
+    assert.equal(headers.length, 2);
+    await click(headers[0]);
+    await click(headers[1]);
+    assert.deepEqual(collapseToggles, [['TOOL_CALL_cmd1', true], ['read1_TOOL_CALL', true]]);
+
+    // UserQuestionInput: pending lock, reject rollback + onError, shortcuts & input exemption
+    const submitted = [];
+    const errors = [];
+    let rejectCurrent;
+    await act(async () => root.render(h(ui.UserQuestionInput, {
+      question: {
+        question: '请选择后续操作',
+        options: [{ id: 'opt-1', text: '继续生成' }, { id: 'opt-2', text: '暂停等待' }],
+        user_input: { enabled: true, placeholder: '请输入补充说明' },
+      },
+      onSubmit: (payload) => new Promise((_, reject) => {
+        submitted.push(payload);
+        rejectCurrent = reject;
+      }),
+      onError: (err) => errors.push(err),
+    })));
+
+    const radios = [...container.querySelectorAll('input[type="radio"]')];
+    assert.equal(radios.length, 2);
+    await click(radios[0]);
+    assert.deepEqual(submitted, [{ optionId: 'opt-1', userMessage: undefined }]);
+    assert.equal(radios[0].checked, true);
+    assert.equal(radios[1].disabled, true);
+    // Double submit ignored while pending
+    await click(radios[1]);
+    assert.equal(submitted.length, 1);
+
+    await act(async () => rejectCurrent(new Error('network error')));
+    assert.equal(errors.length, 1);
+    assert.equal(radios[0].checked, false);
+    assert.equal(radios[1].disabled, false);
+
+    // Shortcut '1' triggers option 1; '~' focuses input; typing '1' inside input does not trigger option
+    const accepted = [];
+    await act(async () => root.render(h(ui.UserQuestionInput, {
+      question: {
+        question: '请选择后续操作',
+        options: [{ id: 'opt-1', text: '继续生成' }, { id: 'opt-2', text: '暂停等待' }],
+        user_input: { enabled: true, placeholder: '请输入补充说明' },
+      },
+      onSubmit: (payload) => { accepted.push(payload); },
+    })));
+    await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '1', bubbles: true })));
+    assert.deepEqual(accepted, [{ optionId: 'opt-1', userMessage: undefined }]);
+
+    const inputEl = container.querySelector('input[placeholder="请输入补充说明"]');
+    assert.ok(inputEl);
+    await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '~', bubbles: true })));
+    assert.equal(document.activeElement, inputEl);
+    await act(async () => inputEl.dispatchEvent(new window.KeyboardEvent('keydown', { key: '1', bubbles: true })));
+    assert.equal(accepted.length, 1);
+
+    const setNativeValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      inputEl.dispatchEvent(new window.Event('focusin', { bubbles: true }));
+      setNativeValue.call(inputEl, '  自定义指令  ');
+      inputEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+      inputEl.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'a', bubbles: true }));
+    });
+    const sendBtn = container.querySelector('button[aria-label="发送回答"]');
+    assert.equal(sendBtn.disabled, false);
+    await click(sendBtn);
+    assert.deepEqual(accepted, [
+      { optionId: 'opt-1', userMessage: undefined },
+      { optionId: undefined, userMessage: '自定义指令' },
+    ]);
   } finally {
     await act(async () => root.unmount());
     for (const channel of openedChannels) {

@@ -190,3 +190,28 @@ description: 记录 @lz19.02/finwork-kit@0.1.0 接入 FinPlus 的各阶段完成
 
 - **阶段 4 收尾（Tasks 5.1, 5.3）**：内网切换 `"0.1.0"` 与 `SHA-512` 锁文件冻结安装、内网真实链路与 4,472 帧性能基线对比、上一版产物回退演练。
 - **阶段 5–6（Tasks 6.1–6.2）**：全量切换独立验收与观察通过后旧实现清理。
+
+---
+
+## 8. 2026-12-10 迁移前基线重置与 Store 模型方案 C 确认
+
+### 8.1 基线重置与迁移前差异清零
+
+- 原基于 `0.1.0` 的 `fin-plus/feature_integrate_finwork_kit` 方案 A 试探分支已废止删除，宿主仓库已基于 `master@ea0f3747` 重建干净的 `feature_integrate_finwork_kit` 分支（并清理旧仓内 `integrate-finwork-kit-chat` 变更）。
+- `finwork-kit` 在 `1.0.0-beta.7` 基础上完成迁移前核心能力与协议细节同步（含发包前补充修复的「无前置 `TOOL_CALL` 独立命令 `TOOL_RESPONSE` 实时与历史保留」），4 项 OpenSpec 变更均已完成实施、同步至 `openspec/specs/` 主规范并归档：
+  - `2026-12-10-sync-finplus-skill-output-card`
+  - `2026-12-10-sync-finplus-chat-error-notice`
+  - `2026-12-10-align-finplus-protocol-and-history`
+  - `2026-12-10-sync-finplus-chat-ui-and-user-question`（含 `UserQuestionInput` / `UserQuestionAnswerPreview`、`OpcExpertPanel` 下拉菜单、`getOpcExpertStatus` / `getOpcExecutionTarget`、命令折叠键、`MessageContentList`/`OpcAnswer` `sendIcon` 透传，以及 `RandomNumAvatar` 导出与 `className`/`style`/`fallback` 扩展）
+
+### 8.2 已确认的 FinPlus 迁移方案：Store 模型方案 C（含评审补齐）
+
+1. **核心数据结构（方案 C：保留 `Message` 外壳 + 直挂原生 `RoundState`）**：
+   - `TaskDetail` 保留跨轮宿主字段，新增 `activeRoundId?: string`（`initAgentProcessing` 写入、SSE 关闭不清、仅被下一轮覆盖）用于全周期详情轮询与报错隔离。
+   - AI / OPC `Message` 保留外围外壳字段（`id`、`role`、`isFETemporary`、`feedbackStatus`、`outputFiles*`），挂载单一真相源 `roundState?: RoundState`；**在 Immer `set` 回调外从 `get()` 快照读取并计算 `nextState`，进入 `set` 后仅核对轮次并整体替换引用（不在 `draft` 上读取 `roundState`，避免 Immer 代理只读快照且无需在 `fin-plus` 额外导入未直接声明的 `immer` 依赖）**；彻底移除旧派生字段（`contentList`、`opcTimeline`、`chatError`、`simulateQuestions`）及双向投影胶水层。
+   - `MessageList`、`ChatNavigator`、`SharePanel`、`FileListDrawer`、`TaskFileList`、`useBrowserRecordAutoGen`、`skillWorkbenchSlice` 等 7 个外围模块仅读外壳字段，保持零改动；清理旧 `opcUtils.ts` / `opcTypes.ts` 前先迁出 Mock（`mock/sse.ts` 等）与 `workspaceSlice` 引用。
+2. **四大关键链路约定**：
+   - **实时 SSE**：`useAgentChat` 改用请求局部 `receivedMessageCount`，请求级 `AbortController`、缓冲尾帧队列与 `pollingAnswerTaskIds` 均绑定 `roundId`；**自然关闭（`'closed'`）必须将本轮缓冲尾帧连同 `end` 一起交给 `reduceStreamBatch` 同批归并**（取消/失败则先丢弃未提交缓冲帧）；**连接中/处理中/轮询中继续沿用 FinPlus 宿主请求状态**（`RoundState` 仅表达协议终态与内容，避免无 `STATUS` 帧先出正文时状态仍为 `'idle'` 漏显处理中）；`browser.open`/`close` 按 `intents` 顺序执行。
+   - **追问交互与写回**：`InputArea` 接入 Kit `UserQuestionInput`；接口以协议 `pendingQuestion.id` 为 `chunkId` 提交，核对 `activeRoundId` 与 `pendingQuestion.id` 后派发 `{ kind: 'user.answer', sourceId, optionId, userMessage }` 写回 `msg.roundState`；对话内经 `MessageContentList` / `OpcAnswer` 的 `AskUserQuestionContent`（及可选 `sendIcon`）实时回显只读结果。
+   - **历史回放与四态互斥容错**：`loadTaskDetail` / `loadShareTaskDetail` 调用 `replayTaskRecords`（缺 `taskType` 时省略 `kind` 复用前 8 帧短路探测），全链路比对 `activeRoundId === roundId` 并独立确认**本轮记录已落库**（`chatId` 不在旧 `savedIds`、含有效 `answer` 且匹配本轮 `question`）后再停轮询与回调；**跨轮 `vncBrowserUrl` 按记录顺序累加（遇 `browserUrl` 更新、遇 `browserClosed` 清空、无事件继承上一轮）**；容错覆盖四态互斥（合法空历史 / 部分损坏可恢复 / 非 JSON 损坏无恢复内容时记日志不抛 `SyntaxError` / 含 `invalid_json` 且无恢复内容时抛错清理）。
+   - **UI 适配与 Render 性能**：Zustand `useShallow` selector 仅订阅稳定原始引用，衍生视图通过组件内 `useMemo` 计算；`OpcAnwser` 保留无团长正文时的 `state.summary`「协作总结 / 团长」兜底映射；`OpcExpertSpace` 结合回复运行态判断工具流式状态；验收入口覆盖包含 `TeamCreator` 与 `SelectedCases/CaseDetail` 在内的全部 10 个挂载入口；非核心共享基础件暂留 `fin-plus` 仓内。

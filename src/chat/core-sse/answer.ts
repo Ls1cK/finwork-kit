@@ -1,3 +1,4 @@
+import { CHAT_BLOCK_TYPE, CHAT_FRAME_TYPE } from './constants.js';
 import { asRecord, readId, readString, readUsage } from './protocol.js';
 import type { CoreContentBlock, FrameEvent, RoundIntent, RoundUsage, UserAnswerEvent, WireFrame } from './types.js';
 
@@ -99,11 +100,11 @@ export function readAnswerMetadata(previous: AnswerMetadata, { frame, source, or
   { patch?: AnswerMetadata; intent?: RoundIntent } | undefined {
   const intentOrder = order === undefined ? {} : { order };
   switch (frame.type) {
-    case 'USAGE_INFO': {
+    case CHAT_FRAME_TYPE.USAGE_INFO: {
       const usage = readUsage(frame.usage);
       return usage && (!previous.usage || !sameFields(previous.usage, usage)) ? { patch: { usage } } : {};
     }
-    case 'REFERENCE': {
+    case CHAT_FRAME_TYPE.REFERENCE: {
       const reference = readReference(frame);
       if (!reference) return {};
       const list = [...previous.referenceList ?? []];
@@ -112,13 +113,13 @@ export function readAnswerMetadata(previous: AnswerMetadata, { frame, source, or
       else list[index] = reference;
       return { patch: { referenceList: list } };
     }
-    case 'OPEN_BROWSER': {
+    case CHAT_FRAME_TYPE.OPEN_BROWSER: {
       const url = readId(frame.browserUrl);
       if (!url) return {};
       const patch = previous.browserUrl !== url || previous.browserClosed ? { browserUrl: url, browserClosed: undefined } : undefined;
       return { patch, intent: source === 'stream' ? { type: 'browser.open', url, ...intentOrder } : undefined };
     }
-    case 'CLOSE_BROWSER':
+    case CHAT_FRAME_TYPE.CLOSE_BROWSER:
       return {
         patch: previous.browserClosed ? undefined : { browserUrl: undefined, browserClosed: true },
         intent: source === 'stream' ? { type: 'browser.close', ...intentOrder } : undefined,
@@ -132,14 +133,14 @@ interface QuestionFields extends CoreContentBlock {
 }
 
 export interface AnswerQuestionBlock extends QuestionFields {
-  readonly type: 'ASK_USER_QUESTION';
+  readonly type: typeof CHAT_BLOCK_TYPE.ASK_USER_QUESTION;
   readonly question: string;
   readonly options: PendingQuestion['options'];
   readonly user_input?: PendingQuestion['user_input'];
 }
 
 function findQuestionBlock(list: readonly QuestionFields[], sourceId: string) {
-  return lastIndex(list, (block) => block.type === 'ASK_USER_QUESTION' && (block.sourceId ?? block.id) === sourceId);
+  return lastIndex(list, (block) => block.type === CHAT_BLOCK_TYPE.ASK_USER_QUESTION && (block.sourceId ?? block.id) === sourceId);
 }
 
 export function readQuestionUpdate<B extends QuestionFields>(
@@ -152,7 +153,7 @@ export function readQuestionUpdate<B extends QuestionFields>(
   const question = readQuestion(frame, sourceId ?? id);
   if (!question) return undefined;
   const block: AnswerQuestionBlock = {
-    ...current, id, type: 'ASK_USER_QUESTION', sourceId,
+    ...current, id, type: CHAT_BLOCK_TYPE.ASK_USER_QUESTION, sourceId,
     question: question.question, options: question.options, user_input: question.user_input,
   };
   return { index, question, block };

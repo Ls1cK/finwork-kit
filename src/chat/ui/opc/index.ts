@@ -6,3 +6,5 @@ export type {
 } from './OpcRound';
 export { OpcExpertPanel } from './OpcExpertPanel';
 export type { OpcExpertPanelProps, OpcExpertMember, OpcExpertTask } from './OpcExpertPanel';
+export { getOpcExpertStatus, getOpcExecutionTarget } from './presentation';
+export type { OpcExpertStatusInputReply, OpcExpertStatusInputAssignment } from './presentation';

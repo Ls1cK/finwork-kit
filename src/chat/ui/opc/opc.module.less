@@ -465,24 +465,142 @@
     min-width: 0;
     max-width: 280px;
     max-width: min(280px, 100%);
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px @border-dark;
+
+    :global([class$="-select-selector"] [class$="-select-selection-item"]),
+    :global([class$="-select-selector"] [class*="-select-selection-item "]),
+    :global([class*="-select-selector "] [class$="-select-selection-item"]),
+    :global([class*="-select-selector "] [class*="-select-selection-item "]) {
+      color: @text-title;
+      font-weight: 600;
+    }
+
+    :global([class$="-select-arrow"]),
+    :global([class*="-select-arrow "]) {
+      color: @secondary;
+    }
+
+    &:hover {
+      background: @surface;
+    }
+
+    &:has(input:focus-visible) {
+      background: @surface;
+    }
+
+    &:global([class$="-select-open"]),
+    &:global([class*="-select-open "]) {
+      background: @surface;
+    }
+
+    &:global([class$="-select-open"]) :global([class$="-select-arrow"] [class$="-icon"]),
+    &:global([class$="-select-open"]) :global([class*="-select-arrow "] [class*="-icon "]),
+    &:global([class*="-select-open "]) :global([class$="-select-arrow"] [class$="-icon"]),
+    &:global([class*="-select-open "]) :global([class*="-select-arrow "] [class*="-icon "]) {
+      transform: rotate(180deg);
+    }
+  }
+}
+
+.expertMenu {
+  &:global([class$="-select-dropdown"]),
+  &:global([class*="-select-dropdown "]) {
+    width: min(280px, calc(100vw - 32px));
+    padding: 4px;
+    border: 1px solid @border;
+    border-radius: 12px;
+
+    :global([class$="-select-item-option"]),
+    :global([class*="-select-item-option "]) {
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: @text-title;
+    }
+
+    :global([class$="-select-item-option-selected"]),
+    :global([class*="-select-item-option-selected "]) {
+      background: @light;
+
+      :global([class$="-select-item-option-state"]),
+      :global([class*="-select-item-option-state "]) {
+        color: @secondary;
+      }
+    }
+
+    :global([class$="-select-item-option-active"]),
+    :global([class*="-select-item-option-active "]) {
+      background: @hover;
+    }
   }
 }
 
 .taskBar {
   position: relative;
-  flex-wrap: wrap;
   justify-content: space-between;
-  padding: 8px 20px;
-  border-bottom: 1px solid @border;
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid @border-light;
+
+  > span {
+    flex-shrink: 0;
+  }
 }
 
-.taskSelect {
-  &:global([class$="-select"]),
-  &:global([class*="-select "]) {
-    flex: 1 1 160px;
+.taskMenuTrigger {
+  &:global([class$="-btn"]),
+  &:global([class*="-btn "]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
+    margin-left: -8px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 6px;
+    color: @text-title;
     font-weight: 600;
+
+    :global([class$="-icon"]),
+    :global([class*="-icon "]) {
+      flex-shrink: 0;
+      font-size: 12px;
+      transition: transform 160ms ease-out;
+    }
+
+    &[aria-expanded='true'],
+    &:hover {
+      background: @light;
+      color: @text-title;
+
+      .taskMenuLabel {
+        text-decoration-color: @secondary;
+      }
+    }
+
+    &[aria-expanded='true'] :global([class$="-icon"]),
+    &[aria-expanded='true'] :global([class*="-icon "]) {
+      transform: rotate(180deg);
+    }
+
+    &:focus-visible {
+      outline: 2px solid @secondary;
+      outline-offset: 2px;
+    }
   }
+}
+
+.taskMenuLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: @tertiary;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .taskNumber {
@@ -490,19 +608,34 @@
   color: @secondary;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.taskLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 500;
 }
 
 .taskMenu {
-  &:global([class$="-select-dropdown"]),
-  &:global([class*="-select-dropdown "]) {
-    max-width: calc(100vw - 32px);
+  width: calc(100% - 24px);
+
+  :global([class$="-dropdown-menu"]),
+  :global([class*="-dropdown-menu "]) {
+    max-height: min(360px, 55vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  :global([class$="-dropdown-menu-title-content"]),
+  :global([class*="-dropdown-menu-title-content "]) {
+    min-width: 0;
+  }
+
+  :global([class$="-dropdown-menu-item-selected"]),
+  :global([class*="-dropdown-menu-item-selected "]) {
+    background: @light;
+    color: @text-title;
+    font-weight: 600;
   }
 }
 
@@ -510,6 +643,29 @@
   display: flex;
   align-items: center;
   gap: 8px;
+
+  :global([class$="-icon"]),
+  :global([class*="-icon "]) {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+}
+
+.taskMenuNumber {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: @light;
+  color: @secondary;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.taskMenuPreview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .scroll {
@@ -540,5 +696,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .chevron svg,
-  .stateAction .stateArrow { transition: none; }
+  .stateAction .stateArrow,
+  .taskMenuTrigger:global([class$="-btn"]) :global([class$="-icon"]),
+  .taskMenuTrigger:global([class*="-btn "]) :global([class*="-icon "]) { transition: none; }
 }

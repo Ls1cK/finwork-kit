@@ -1,0 +1,203 @@
+@import '../tokens.less';
+
+.container {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px;
+  border: 1px solid @border;
+  border-radius: 16px;
+  background: @surface;
+  box-shadow: @shadow-input;
+}
+
+.answerPreview {
+  max-width: 100%;
+  margin: 0 0 16px 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: @info-bg;
+}
+
+@supports (color: color-mix(in srgb, red 50%, white)) {
+  .answerPreview {
+    background: var(--finwork-info-bg, color-mix(in srgb, @info 10%, transparent));
+  }
+}
+
+.question,
+.previewQuestion {
+  color: @text;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.question {
+  margin-bottom: 4px;
+}
+
+.previewQuestion {
+  margin-bottom: 16px;
+}
+
+.hint {
+  margin-bottom: 16px;
+  color: @tertiary;
+  font-size: 13px;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: @light;
+  color: @text;
+  font-size: 15px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: @hover;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+
+  &.optionReadonly {
+    cursor: default;
+    pointer-events: none;
+  }
+
+  :global([class$="-radio"]),
+  :global([class*="-radio "]) {
+    top: 0;
+    align-self: center;
+    margin-right: 8px;
+  }
+
+  :global([class$="-radio-inner"]),
+  :global([class*="-radio-inner "]) {
+    border-color: @border;
+  }
+
+  :global([class$="-radio"]:hover [class$="-radio-inner"]),
+  :global([class$="-radio"]:hover [class*="-radio-inner "]),
+  :global([class*="-radio "]:hover [class$="-radio-inner"]),
+  :global([class*="-radio "]:hover [class*="-radio-inner "]),
+  :global([class$="-radio-input"]:focus + [class$="-radio-inner"]),
+  :global([class$="-radio-input"]:focus + [class*="-radio-inner "]),
+  :global([class*="-radio-input "]:focus + [class$="-radio-inner"]),
+  :global([class*="-radio-input "]:focus + [class*="-radio-inner "]),
+  :global([class$="-radio-checked"] [class$="-radio-inner"]),
+  :global([class$="-radio-checked"] [class*="-radio-inner "]),
+  :global([class*="-radio-checked "] [class$="-radio-inner"]),
+  :global([class*="-radio-checked "] [class*="-radio-inner "]) {
+    border-color: @info;
+  }
+
+  :global([class$="-radio-checked"] [class$="-radio-inner"]::after),
+  :global([class$="-radio-checked"] [class*="-radio-inner "]::after),
+  :global([class*="-radio-checked "] [class$="-radio-inner"]::after),
+  :global([class*="-radio-checked "] [class*="-radio-inner "]::after) {
+    background-color: @info;
+  }
+
+  :global([class$="-radio-checked"]::after),
+  :global([class*="-radio-checked "]::after) {
+    border-color: @info;
+  }
+
+  :global([class$="-radio-disabled"][class$="-radio-checked"] [class$="-radio-inner"]),
+  :global([class$="-radio-disabled"][class$="-radio-checked"] [class*="-radio-inner "]),
+  :global([class$="-radio-disabled"][class*="-radio-checked "] [class$="-radio-inner"]),
+  :global([class$="-radio-disabled"][class*="-radio-checked "] [class*="-radio-inner "]),
+  :global([class*="-radio-disabled "][class$="-radio-checked"] [class$="-radio-inner"]),
+  :global([class*="-radio-disabled "][class$="-radio-checked"] [class*="-radio-inner "]),
+  :global([class*="-radio-disabled "][class*="-radio-checked "] [class$="-radio-inner"]),
+  :global([class*="-radio-disabled "][class*="-radio-checked "] [class*="-radio-inner "]) {
+    border-color: @info;
+    background-color: @surface;
+
+    &::after {
+      background-color: @info;
+    }
+  }
+
+  &:global([class$="-radio-wrapper-disabled"]),
+  &:global([class*="-radio-wrapper-disabled "]) {
+    color: @text;
+
+    :global([class$="-radio-disabled"] + span),
+    :global([class*="-radio-disabled "] + span) {
+      color: @text;
+    }
+  }
+}
+
+.inputBox {
+  position: relative;
+  margin-top: 16px;
+
+  :global([class$="-input"]),
+  :global([class*="-input "]) {
+    height: 50px;
+    padding: 0 56px 0 16px;
+    border-color: @border;
+    border-radius: 16px;
+    color: @text;
+    font-size: 15px;
+  }
+
+  :global([class$="-input"]:focus),
+  :global([class*="-input "]:focus),
+  :global([class$="-input-focused"]),
+  :global([class*="-input-focused "]) {
+    border-color: @border;
+    box-shadow: none;
+    outline: none;
+  }
+
+  :global([class$="-input"][disabled]),
+  :global([class*="-input "][disabled]) {
+    border-color: @border;
+    background: @light;
+    color: @text;
+    cursor: default;
+  }
+}
+
+.sendIcon {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: @tertiary;
+  font-size: 20px;
+  opacity: 0.2;
+  cursor: not-allowed;
+
+  &.active {
+    color: @info;
+    opacity: 1;
+    cursor: pointer;
+  }
+}
