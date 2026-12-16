@@ -1648,6 +1648,7 @@ test('UserQuestionInput, UserQuestionAnswerPreview, RandomNumAvatar, command col
     assert.match(kitCss, /\._toolCall_[\w-]+\{margin-bottom:0?\.5em;/);
     assert.match(kitCss, /\._card_[\w-]+\{[^}]*margin-bottom:0?\.5em/);
     assert.match(kitCss, /\._leaderProcessCollapse_[\w-]+\{margin-bottom:0?\.5em\}/);
+    assert.match(kitCss, /\._leaderProcessCollapse_[\w-]+>\[class\$=-collapse\]>[^}]*-collapse-content-box[^}]*\{padding:0?\.5em 0 0\}/);
     assert.match(kitCss, /\._thinkCollapse_[\w-]+[^}]*\{padding:0?\.5em 0 0\}/);
     assert.match(kitCss, /\._card_[\w-]+ \._collapse_[\w-]+[^}]*-collapse-content-box[^}]*\{padding:0?\.5em 0 0\}/);
   } finally {
