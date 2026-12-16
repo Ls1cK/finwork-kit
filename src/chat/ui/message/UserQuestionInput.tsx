@@ -61,23 +61,25 @@ export const UserQuestionAnswerPreview = memo(function UserQuestionAnswerPreview
       aria-label={question}
     >
       <div className={styles.previewQuestion}>{question}</div>
-      <div className={styles.options}>
-        {options.map((option) => (
-          <Radio
-            key={option.id}
-            className={`${styles.option} ${styles.optionReadonly}`}
-            checked={answer?.optionId === option.id}
-            disabled
-          >
-            <span>{option.text}</span>
-          </Radio>
-        ))}
-      </div>
+      {options.length > 0 && (
+        <div className={styles.options}>
+          {options.map((option) => (
+            <Radio
+              key={option.id}
+              className={`${styles.option} ${styles.optionReadonly}`}
+              checked={answer?.optionId === option.id}
+              disabled
+            >
+              <span>{option.text}</span>
+            </Radio>
+          ))}
+        </div>
+      )}
       {userMessage && (
         <div className={styles.inputBox}>
-          <Input value={userMessage} disabled aria-label="补充回答" />
+          <Input className={styles.input} value={userMessage} disabled aria-label="补充回答" />
           <span className={styles.sendIcon} aria-hidden="true">
-            {sendIcon ?? <SendOutlined />}
+            {sendIcon ?? <SendOutlined className={styles.defaultSendIcon} />}
           </span>
         </div>
       )}
@@ -157,6 +159,7 @@ export const UserQuestionInput = memo(function UserQuestionInput({
     options.length ? `按“${options.map((_, index) => index + 1).join('、')}”键选择` : '',
     question.user_input?.enabled ? '按“~”键输入' : '',
   ].filter(Boolean);
+  const showHint = enableShortcuts && shortcutTips.length > 0;
 
   return (
     <section
@@ -164,27 +167,30 @@ export const UserQuestionInput = memo(function UserQuestionInput({
       style={style}
       aria-label={question.question}
     >
-      <div className={styles.question}>{question.question}</div>
-      {enableShortcuts && shortcutTips.length > 0 && (
+      <div className={showHint ? styles.questionWithHint : styles.question}>{question.question}</div>
+      {showHint && (
         <div className={styles.hint}>可使用快捷键快速交互（{shortcutTips.join('，')}）</div>
       )}
-      <div className={styles.options}>
-        {options.map((option) => (
-          <Radio
-            key={option.id}
-            className={styles.option}
-            checked={selectedOptionId === option.id}
-            disabled={submitting}
-            onChange={() => void submitAnswer({ optionId: option.id })}
-          >
-            <span>{option.text}</span>
-          </Radio>
-        ))}
-      </div>
+      {options.length > 0 && (
+        <div className={styles.options}>
+          {options.map((option) => (
+            <Radio
+              key={option.id}
+              className={styles.option}
+              checked={selectedOptionId === option.id}
+              disabled={submitting}
+              onChange={() => void submitAnswer({ optionId: option.id })}
+            >
+              <span>{option.text}</span>
+            </Radio>
+          ))}
+        </div>
+      )}
       {question.user_input?.enabled && (
         <div className={styles.inputBox}>
           <Input
             ref={inputRef}
+            className={styles.input}
             value={input}
             disabled={submitting}
             placeholder={question.user_input.placeholder}
@@ -195,12 +201,10 @@ export const UserQuestionInput = memo(function UserQuestionInput({
             type="button"
             aria-label="发送回答"
             disabled={!input.trim() || submitting}
-            className={`${styles.sendIcon} ${styles.sendButton} ${
-              input.trim() && !submitting ? styles.active : ''
-            }`}
+            className={[styles.sendIcon, input.trim() && !submitting ? styles.active : ''].filter(Boolean).join(' ')}
             onClick={submitInput}
           >
-            {sendIcon ?? <SendOutlined aria-hidden="true" />}
+            {sendIcon ?? <SendOutlined className={styles.defaultSendIcon} aria-hidden="true" />}
           </button>
         </div>
       )}

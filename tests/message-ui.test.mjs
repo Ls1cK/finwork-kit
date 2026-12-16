@@ -1214,7 +1214,23 @@ test('OPC status background and running shine provide fallbacks without unprotec
   assert.ok(stateAfter, 'Missing OPC state ::after fallback background rule');
   assert.match(stateAfter[0], /z-index:\s*-2\b/);
   assert.match(stateAfter[0], /background:\s*var\(--state-tone\)/);
-  assert.match(stateAfter[0], /opacity:\s*0?\.1\b/);
+  assert.match(stateAfter[0], /opacity:\s*var\(--state-bg-opacity,\s*0?\.1\)/);
+
+  assert.match(kitCss, /\._state_[^}]*\{[^}]*--state-color:\s*var\(--finwork-text-muted,\s*#595959\)[^}]*--state-background:\s*var\(--finwork-bg-tag,\s*#f5f5f5\)/);
+  assert.match(kitCss, /\._state_[^}]*:not\(\[data-status=idle\]\):not\(\[data-status=cancelled\]\)\{[^}]*--state-background:\s*transparent/);
+
+  assert.match(kitCss, /\._state_[^}]*\[data-status=running\][^}]*\{[^}]*--state-tone:\s*var\(--finwork-info-color,\s*var\(--ant-info-color,\s*var\(--finwork-primary-color,\s*var\(--ant-primary-color,\s*currentColor\)\)\)\)[^}]*--state-color:\s*#1f5b93[^}]*--state-bg-opacity:\s*0?\.09\b/);
+  assert.match(kitCss, /\._state_[^}]*\[data-status=success\][^}]*\{[^}]*--state-color:\s*#466b2f[^}]*--state-bg-opacity:\s*0?\.12\b/);
+  assert.match(kitCss, /\._state_[^}]*\[data-status=error\][^}]*\{[^}]*--state-color:\s*#9d3b3d[^}]*--state-bg-opacity:\s*0?\.08\b/);
+  assert.match(kitCss, /\._state_[^}]*\[data-status=timeout\][^}]*\{[^}]*--state-color:\s*#745c28[^}]*--state-bg-opacity:\s*0?\.14\b/);
+
+  assert.match(kitCss, /color-mix\(in srgb,\s*var\(--finwork-text-body,\s*#262626\)\s*50%,\s*var\(--state-tone\)\)/);
+  assert.match(kitCss, /color-mix\(in srgb,\s*var\(--finwork-text-body,\s*#262626\)\s*55%,\s*var\(--state-tone\)\)/);
+  assert.match(kitCss, /color-mix\(in srgb,\s*var\(--finwork-text-body,\s*#262626\)\s*45%,\s*var\(--state-tone\)\)/);
+  assert.match(kitCss, /color-mix\(in srgb,\s*var\(--finwork-text-body,\s*#262626\)\s*60%,\s*var\(--state-tone\)\)/);
+
+  assert.match(kitCss, /\._eventRole_[^}]*\{[^}]*color:#87449d/);
+  assert.match(kitCss, /color-mix\(in srgb,\s*var\(--finwork-text-body,\s*#262626\)\s*45%,\s*var\(--finwork-purple-color,\s*#d75cff\)\)/);
 
   assert.doesNotMatch(kitCss, /:is\(|:where\(|:dir\(/);
   assert.doesNotMatch(kitCss, /:not\([^)]*,[^)]*\)/);
@@ -1598,11 +1614,42 @@ test('UserQuestionInput, UserQuestionAnswerPreview, RandomNumAvatar, command col
     });
     const sendBtn = container.querySelector('button[aria-label="发送回答"]');
     assert.equal(sendBtn.disabled, false);
+    assert.doesNotMatch(sendBtn.className, /\bundefined\b/);
+    assert.match(inputEl.className, /_input_/);
+    const withHintQuestion = container.querySelector('[aria-label="请选择后续操作"] > div');
+    assert.match(withHintQuestion.className, /_questionWithHint_/);
     await click(sendBtn);
     assert.deepEqual(accepted, [
       { optionId: 'opt-1', userMessage: undefined },
       { optionId: undefined, userMessage: '自定义指令' },
     ]);
+
+    const noHintMarkup = html(ui.UserQuestionInput, {
+      question: {
+        question: '无快捷键提问',
+        options: [{ id: 'opt-1', text: '继续' }],
+        user_input: { enabled: true },
+      },
+      enableShortcuts: false,
+      onSubmit: () => {},
+    });
+    assert.match(noHintMarkup, /class="[^"]*_question_[^"]*"/);
+    assert.doesNotMatch(noHintMarkup, /_questionWithHint_/);
+    assert.doesNotMatch(noHintMarkup, /\bundefined\b/);
+    assert.match(previewMarkup, /_input_/);
+    assert.match(kitCss, /\._container_[\w-]+_1\{[^}]*border-radius:24px/);
+    assert.match(kitCss, /\._question_[\w-]+\{margin-bottom:8px\}/);
+    assert.match(kitCss, /\._previewQuestion_[\w-]+\{margin-bottom:8px\}/);
+    assert.match(kitCss, /\._hint_[\w-]+\{margin-bottom:8px;/);
+    assert.match(kitCss, /\._inputBox_[\w-]+\{position:relative;margin-top:8px\}/);
+    assert.match(kitCss, /\._inputBox_[\w-]+ input\._input_[\w-]+[^}]*height:50px/);
+    assert.match(kitCss, /\._sendIcon_[\w-]+\{[^}]*font-size:32px/);
+    assert.match(kitCss, /\._collapse_[\w-]+\{margin-bottom:0?\.5em\}/);
+    assert.match(kitCss, /\._toolCall_[\w-]+\{margin-bottom:0?\.5em;/);
+    assert.match(kitCss, /\._card_[\w-]+\{[^}]*margin-bottom:0?\.5em/);
+    assert.match(kitCss, /\._leaderProcessCollapse_[\w-]+\{margin-bottom:0?\.5em\}/);
+    assert.match(kitCss, /\._thinkCollapse_[\w-]+[^}]*\{padding:0?\.5em 0 0\}/);
+    assert.match(kitCss, /\._card_[\w-]+ \._collapse_[\w-]+[^}]*-collapse-content-box[^}]*\{padding:0?\.5em 0 0\}/);
   } finally {
     await act(async () => root.unmount());
     for (const channel of openedChannels) {

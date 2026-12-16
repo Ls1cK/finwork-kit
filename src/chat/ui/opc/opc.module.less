@@ -81,8 +81,8 @@
   place-items: center;
   border-radius: 50%;
   background: @surface;
-  color: @secondary;
-  box-shadow: 0 0 0 3px @surface, inset 0 0 0 1px @border;
+  color: @text-muted;
+  box-shadow: 0 0 0 3px @surface, inset 0 0 0 1px @border-dark;
   font-size: 16px;
 
   &[data-status='success'] {
@@ -104,7 +104,7 @@
   &:global([class*="-avatar "]) {
     flex: 0 0 auto;
     background: @light;
-    color: @secondary;
+    color: @text-muted;
   }
 }
 
@@ -112,6 +112,7 @@
   &:global([class$="-avatar"]),
   &:global([class*="-avatar "]) {
     background: transparent;
+    color: inherit;
   }
 }
 
@@ -159,7 +160,7 @@
 
 .heading h2 {
   margin: 0;
-  color: @text;
+  color: @text-title;
   font-size: 15px;
   font-weight: 600;
   line-height: 24px;
@@ -172,8 +173,8 @@
   padding-left: 8px;
   padding-right: 8px;
   border-radius: 12px;
-  background: @light;
-  color: @secondary;
+  background: @bg-tag;
+  color: @text-muted;
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -183,19 +184,19 @@
 .event[data-kind='leader'] .eventRole,
 .event[data-kind='dispatch'] .eventRole {
   background: rgba(215, 92, 255, 0.12);
-  color: #7d468f;
+  color: #87449d;
 }
 
 @supports (color: color-mix(in srgb, red 50%, white)) {
   .event[data-kind='leader'] .eventRole,
   .event[data-kind='dispatch'] .eventRole {
     background: color-mix(in srgb, @purple 12%, transparent);
-    color: color-mix(in srgb, @text 55%, @purple);
+    color: color-mix(in srgb, @text-body 45%, @purple);
   }
 }
 
 .leaderProcessCollapse {
-  margin-bottom: 8px;
+  margin-bottom: 0.5em;
 }
 
 .meta,
@@ -225,7 +226,7 @@
   }
 }
 
-.dispatchCard { background: @light; }
+.dispatchCard { background: @subtle-bg; }
 
 .dispatchHeadingTitle {
   display: flex;
@@ -245,14 +246,14 @@
 .dispatch + .dispatch {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid @border;
+  border-top: 1px solid @border-light;
 }
 
 .dispatchIdentity {
   flex: 1 1 120px;
 
   strong {
-    color: @text;
+    color: @text-title;
     font-weight: 600;
   }
 }
@@ -282,7 +283,7 @@
     white-space: pre-wrap;
     overflow-wrap: break-word;
     overflow-wrap: anywhere;
-    color: @text;
+    color: @text-body;
   }
 
   &[open] > summary .chevron svg { transform: rotate(90deg); }
@@ -293,7 +294,7 @@
   flex: 0 0 24px;
   justify-content: center;
   margin-top: 4px;
-  color: @secondary;
+  color: @text-muted;
   font-size: 12px;
 
   svg { transition: transform 140ms ease-out; }
@@ -310,8 +311,8 @@
 }
 
 .state {
-  --state-color: @secondary;
-  --state-background: @light;
+  --state-color: @text-muted;
+  --state-background: @bg-tag;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -330,28 +331,32 @@
   &[data-status='running'],
   &[data-status='started'] {
     --state-tone: @info;
-    --state-color: @info;
+    --state-color: #1f5b93;
+    --state-bg-opacity: 0.09;
   }
 
   &[data-status='success'],
   &[data-status='completed'] {
     --state-tone: @success;
-    --state-color: #4a6b36;
+    --state-color: #466b2f;
+    --state-bg-opacity: 0.12;
   }
 
   &[data-status='error'] {
     --state-tone: @error;
-    --state-color: #853d3e;
+    --state-color: #9d3b3d;
+    --state-bg-opacity: 0.08;
   }
 
   &[data-status='timeout'],
   &[data-status='uncompleted'] {
     --state-tone: @warning;
-    --state-color: #7c6430;
+    --state-color: #745c28;
+    --state-bg-opacity: 0.14;
   }
 
   &[data-status]:not([data-status='idle']):not([data-status='cancelled']) {
-    --state-background: @surface;
+    --state-background: transparent;
 
     &::after {
       position: absolute;
@@ -361,7 +366,7 @@
       left: 0;
       z-index: -2;
       background: var(--state-tone);
-      opacity: 0.1;
+      opacity: var(--state-bg-opacity, 0.1);
       pointer-events: none;
       content: '';
     }
@@ -374,8 +379,25 @@
 }
 
 @supports (color: color-mix(in srgb, red 50%, white)) {
-  .state[data-status]:not([data-status='idle']):not([data-status='cancelled']) {
-    --state-color: color-mix(in srgb, @text 60%, var(--state-tone));
+  .state {
+    &[data-status='running'],
+    &[data-status='started'] {
+      --state-color: color-mix(in srgb, @text-body 50%, var(--state-tone));
+    }
+
+    &[data-status='success'],
+    &[data-status='completed'] {
+      --state-color: color-mix(in srgb, @text-body 55%, var(--state-tone));
+    }
+
+    &[data-status='error'] {
+      --state-color: color-mix(in srgb, @text-body 45%, var(--state-tone));
+    }
+
+    &[data-status='timeout'],
+    &[data-status='uncompleted'] {
+      --state-color: color-mix(in srgb, @text-body 60%, var(--state-tone));
+    }
   }
 }
 
@@ -404,7 +426,7 @@
 
 @media (hover: hover) {
   .stateAction:hover {
-    box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.04);
+    box-shadow: inset 0 0 0 100px rgba(31, 31, 31, 0.03);
 
     &:not(.stateActionIconOnly) {
       .stateLabel { text-decoration: underline; }

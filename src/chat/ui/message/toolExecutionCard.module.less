@@ -3,23 +3,29 @@
 .card {
   width: 100%;
   min-width: 0;
-  margin-bottom: 16px;
+  margin-bottom: 0.5em;
 
   .collapse {
     margin-bottom: 0;
+
+    > :global([class$="-collapse"]),
+    > :global([class*="-collapse "]) {
+      > :global([class$="-collapse-item"]),
+      > :global([class*="-collapse-item "]) {
+        > :global([class$="-collapse-content"]),
+        > :global([class*="-collapse-content "]) {
+          > :global([class$="-collapse-content-box"]),
+          > :global([class*="-collapse-content-box "]) {
+            padding: 0.5em 0 0;
+          }
+        }
+      }
+    }
   }
 
   :global([class$="-collapse-header-text"]),
   :global([class*="-collapse-header-text "]) {
     min-width: 0;
-  }
-
-  :global([class$="-collapse-content"]),
-  :global([class*="-collapse-content "]) {
-    > :global([class$="-collapse-content-box"]),
-    > :global([class*="-collapse-content-box "]) {
-      padding: 8px 0 0;
-    }
   }
 
   &[data-failed] .label {

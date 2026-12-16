@@ -6,7 +6,7 @@ description: 基于 Store 模型方案 C 将 FinPlus 核心 Chat 能力迁移至
 # FinPlus 迁移计划表（Store 模型方案 C）
 
 > **设计基线**：`fin-plus/docs/FinWork UI 组件库/FinPlus迁移Store模型方案C设计记录.md`（主工作区本地设计文档）
-> **最后更新**：2026-12-11（Phase 3 已完成）
+> **最后更新**：2026-12-16（Phase 0–3 完成，已变基至 `master@9f90052d`）
 
 ---
 
@@ -14,9 +14,9 @@ description: 基于 Store 模型方案 C 将 FinPlus 核心 Chat 能力迁移至
 
 | 项目 | 约定 / 状态 |
 | --- | --- |
-| **Kit 基线** | `@lz19.02/finwork-kit@1.0.0-beta.7`（工作区含 4 项已完成并归档至 `openspec/specs/` 的迁移前同步变更 + 独立命令 `TOOL_RESPONSE` 修复 + 普通工具 `TOOL_CALL_END` 保持 `activeContentId` 修复） |
-| **宿主主工作区** | `/Users/lq/frontend/work/cmbchina/fin-plus`（固定保留在 `master@ea0f3747`，用于日常其他开发，**不存放迁移代码**） |
-| **宿主迁移 Worktree** | `/Users/lq/frontend/work/cmbchina/fin-plus-finwork-kit`（分支 `feature_integrate_finwork_kit`） |
+| **Kit 基线** | `@lz19.02/finwork-kit@1.0.0-beta.8`（`main@f80d493`，工作区含 4 项已完成并归档至 `openspec/specs/` 的迁移前同步变更 + 独立命令 `TOOL_RESPONSE` 修复 + 普通工具 `TOOL_CALL_END` 保持 `activeContentId` 修复） |
+| **宿主主工作区** | `/Users/lq/frontend/work/cmbchina/fin-plus`（`master@9f90052d`，工作树干净，**不存放迁移代码**） |
+| **宿主迁移 Worktree** | `/Users/lq/frontend/work/cmbchina/fin-plus-finwork-kit`（分支 `feature_integrate_finwork_kit`，已变基至 `master@9f90052d`，改动待提交） |
 | **设计文档路径** | `fin-plus/docs/FinWork UI 组件库/FinPlus迁移Store模型方案C设计记录.md`（被 `.gitignore` 忽略，位于主工作区） |
 | **架构路线** | 方案 C（保留 `Message` 宿主外壳使外围 7 模块零改动；AI/OPC 消息直接挂载原生不可变 `RoundState`；先迁基建与无耦合叶子 UI，再原子切换核心 Store/解析与核心 Chat UI） |
 
@@ -105,3 +105,4 @@ description: 基于 Store 模型方案 C 将 FinPlus 核心 Chat 能力迁移至
 | 2026-12-11 | Phase 2 | 完成核心数据模型（`RoundState` / `activeRoundId`）、SSE 归并/尾帧关流/落库校验/四态容错及 9 个核心 Chat UI 切换；修复 Kit `ordinary.ts` `TOOL_CALL_END` 保持 `activeContentId` 与宿主 `MessageContentList` 透传 `onCopyText`；验证 Kit 89/89 + `verify:exports`、宿主 `tsc --noEmit`、19 组 Vitest（185/185）、36 文件只读 ESLint（`--max-warnings 0`）与 `pnpm build` 全部通过 |
 | 2026-12-11 | Phase 3 | 完成 16 个旧解析/UI 文件与 `sseLifecycle.test.ts` 删除、5 组测试去旧引用与评审边界补测、`chat.ts` 裁剪；验证 grep 零残留、`tsc --noEmit`、35 文件只读 ESLint（`--max-warnings 0`）、10 入口存在性与编译检查、`pnpm build`（44.62s）通过；全量 `pnpm test:run` 187/188 文件（1376/1377）通过（仅非 Chat 的存量 `ParamPanel/__tests__/CustomVariableTable.test.tsx:291` 失败）；`finwork-kit` `pnpm docs:build` 通过 |
 | 2026-12-11 | Phase 3 Review 修复 | 修复 #1（`AiMessage.tsx`、`OpcAnwser/index.tsx` 对 `roundState?.error` 增加 `isFETemporary` 门控并补充历史/实时对照单测）、#2（`useAgentChat.ts` `catch` 归一化空错信息并与 `chatSlice.ts` `updateChatError` 短路去重二次 `set()`）、#4（`CustomVariableTable.test.tsx` 等完 Antd `useDebounce` `setTimeout(..., 0)` 消除并行跑测竞态）；#3（与主仓 `master` 的 3 文件合并冲突与发版）按要求暂延后。验证：`tsc --noEmit`、7 改动文件只读 ESLint（`--max-warnings 0`）、全量 `pnpm test:run` 188/188 文件（1379/1379）全绿 |
+| 2026-12-16 | 对齐最新 `master` & 文档同步 | 核对 `fin-plus` 在 `f80d493` 后的 22 个提交，确认均不涉及 `finwork-kit` 现有范围；将 `fin-plus-finwork-kit` 变基至 `master@9f90052d` 并解决 7 个重叠文件冲突（保留未提交工作树状态）；同步更新方案 C 设计记录与本计划表。验证：`tsc --noEmit` 0 error、7 个重叠文件只读 ESLint（`--max-warnings 0`）0 error 0 warning、5 组核心单测 103/103、`pnpm build`（28.08s）通过；全仓 `pnpm test:run` 199/200 文件（1478/1479 用例）通过（唯一失败项 `McpApi.test.tsx:672` 已在干净 `master@9f90052d` 单独复现，确认为 `3f7fc3ab` 引入的存量测试未同步问题） |
