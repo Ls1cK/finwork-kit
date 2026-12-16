@@ -1670,6 +1670,9 @@ test('UserQuestionInput, UserQuestionAnswerPreview, RandomNumAvatar, command col
     assert.match(kitCss, /\._inputBox_[\w-]+\{position:relative;margin-top:8px\}/);
     assert.match(kitCss, /\._inputBox_[\w-]+ input\._input_[\w-]+[^}]*height:50px/);
     assert.match(kitCss, /\._sendIcon_[\w-]+\{[^}]*font-size:32px/);
+    assert.match(kitCss, /\._answerPreview_[\w-]+\{[^}]*margin:0 0 0?\.5em;/);
+    assert.match(kitCss, /\._answerPreview_[\w-]+\+\._answerPreview_[\w-]+\{margin-top:0?\.5em\}/);
+    assert.match(kitCss, /@supports selector\(:has\(\*\)\)\{[^}]*\._answerPreview_[\w-]+:has\(\+\._answerPreview_[\w-]+\)\{margin-bottom:1em\}\._answerPreview_[\w-]+\+\._answerPreview_[\w-]+\{margin-top:0\}/);
     assert.match(kitCss, /\._collapse_[\w-]+\{margin-bottom:0?\.5em\}/);
     assert.match(kitCss, /\._toolCall_[\w-]+\{margin-bottom:0?\.5em;/);
     assert.match(kitCss, /\._card_[\w-]+\{[^}]*margin-bottom:0?\.5em/);

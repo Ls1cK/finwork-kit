@@ -13,10 +13,27 @@
 
 .answerPreview {
   max-width: 100%;
-  margin: 0 0 16px 0;
+  margin: 0 0 0.5em 0;
   padding: 16px;
   border-radius: 16px;
   background: @info-bg;
+
+  & + .answerPreview {
+    margin-top: 0.5em;
+  }
+}
+
+@supports selector(:has(*)) {
+  .answerPreview {
+    // 合并到前者 margin-bottom，避免在折叠面板 content-box 等 block 容器中外边距折叠失效
+    &:has(+ .answerPreview) {
+      margin-bottom: 1em;
+    }
+
+    & + .answerPreview {
+      margin-top: 0;
+    }
+  }
 }
 
 @supports (color: color-mix(in srgb, red 50%, white)) {
