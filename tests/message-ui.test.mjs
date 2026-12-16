@@ -1070,6 +1070,32 @@ test('ToolExecutionCard and command lifecycle rendering support preview trimming
     await act(async () => container.querySelector('[aria-label="复制command"]').click());
     assert.deepEqual(copied, ['echo hi']);
     assert.equal(outerClicks.length, 0);
+
+    assert.match(kitCss, /\._collapse_[\w-]+\[data-expanded=true\] \._chevron_[\w-]+\{transform:rotate\(90deg\)\}/);
+    assert.doesNotMatch(kitCss, /(?:^|[},])\[data-expanded=true\] \._chevron_/);
+
+    await act(async () => root.render(
+      h(ui.MessageCollapse, { title: '执行过程', defaultExpanded: true },
+        h(ui.ToolExecutionCard, {
+          icon: h('span', null, 'I'),
+          label: '命令执行完成',
+          details: [{ label: 'command', value: 'echo nested' }],
+        }),
+      ),
+    ));
+    const outerCollapse = container.querySelector('[data-expanded="true"]');
+    const innerCollapse = outerCollapse?.querySelector('[data-expanded="false"]');
+    assert.ok(outerCollapse && innerCollapse);
+    const outerClasses = new Set(outerCollapse.className.split(/\s+/));
+    const cardCollapseClasses = innerCollapse.className
+      .split(/\s+/)
+      .filter((name) => name.startsWith('_collapse_') && !outerClasses.has(name));
+    assert.equal(cardCollapseClasses.length, 1);
+    const innerHeader = innerCollapse.querySelector('.ant-collapse-header');
+    await act(async () => innerHeader.click());
+    assert.equal(innerCollapse.getAttribute('data-expanded'), 'true');
+    await act(async () => innerHeader.click());
+    assert.equal(innerCollapse.getAttribute('data-expanded'), 'false');
   } finally {
     await act(async () => root.unmount());
     await window.happyDOM.close();
