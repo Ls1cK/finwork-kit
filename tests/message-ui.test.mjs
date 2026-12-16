@@ -1675,6 +1675,23 @@ test('UserQuestionInput, UserQuestionAnswerPreview, RandomNumAvatar, command col
     assert.match(kitCss, /\._card_[\w-]+\{[^}]*margin-bottom:0?\.5em/);
     assert.match(kitCss, /\._leaderProcessCollapse_[\w-]+\{margin-bottom:0?\.5em\}/);
     assert.match(kitCss, /\._leaderProcessCollapse_[\w-]+>\[class\$=-collapse\]>[^}]*-collapse-content-box[^}]*\{padding:0?\.5em 0 0\}/);
+    assert.match(kitCss, /\._md_[\w-]+ p\{margin-bottom:0?\.5em\}/);
+    assert.match(kitCss, /\._md_[\w-]+ blockquote\{margin:0?\.5em 0;/);
+    assert.match(kitCss, /\._md_[\w-]+ ul,\._md_[\w-]+ ol\{padding-left:24px;margin-bottom:0?\.5em\}/);
+    assert.match(kitCss, /\._md_[\w-]+ table\{width:100%;margin-bottom:0?\.5em;/);
+    assert.match(kitCss, /\._md_[\w-]+ \.markdown-to-jsx-pre\{margin:0?\.5em 0;/);
+    assert.match(kitCss, /\._heading_[\w-]+\[class\*="-typography "\]\{margin-bottom:0?\.5em;/);
+    assert.match(kitCss, /\._image_[\w-]+\{margin:0?\.5em 0\}/);
+    assert.match(kitCss, /\._reportBody_[\w-]+\{[^}]*gap:0?\.5em/);
+    assert.match(kitCss, /\._md_[\w-]+ \[class\$=-divider-horizontal\][^{]*\{margin:1em 0\}/);
+    assert.match(kitCss, /\._aiMessage_[\w-]+\{[^}]*gap:0?\.5em/);
+    assert.match(kitCss, /\._assistantContent_[\w-]+:not\(:last-child\)\{padding-bottom:0?\.5em\}/);
+    const assistantContentRule = kitCss.match(/\._assistantContent_[\w-]+\{[^}]*\}/);
+    assert.ok(assistantContentRule);
+    assert.doesNotMatch(assistantContentRule[0], /padding-bottom/);
+    const completedResultRule = kitCss.match(/\._completedResult_[\w-]+\{[^}]*\}/);
+    assert.ok(completedResultRule);
+    assert.doesNotMatch(completedResultRule[0], /margin-bottom/);
     assert.match(kitCss, /\._thinkCollapse_[\w-]+[^}]*\{padding:0?\.5em 0 0\}/);
     assert.match(kitCss, /\._card_[\w-]+ \._collapse_[\w-]+[^}]*-collapse-content-box[^}]*\{padding:0?\.5em 0 0\}/);
   } finally {

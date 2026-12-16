@@ -66,7 +66,7 @@
   font-size: 12px;
 }
 
-.aiMessage { display: flex; flex-direction: column; gap: 16px; width: 100%; min-width: 0; }
+.aiMessage { display: flex; flex-direction: column; gap: 0.5em; width: 100%; min-width: 0; }
 .aiHeader { display: flex; align-items: center; gap: 8px; color: @primary; font-size: 16px; font-weight: 500; }
 .aiContent { display: flex; flex-direction: column; min-width: 0; }
 
@@ -152,7 +152,16 @@
   margin-top: 8px;
 }
 .systemMessage { margin: 16px 0; text-align: center; font-size: 13px; font-style: italic; }
-.assistantContent { width: 100%; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.assistantContent {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+
+  &:not(:last-child) {
+    padding-bottom: 0.5em;
+  }
+}
 .thinkContent { color: @secondary; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .plainText { white-space: pre-wrap; }
 
@@ -378,7 +387,7 @@
   }
 }
 
-.completedResult { display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px; }
+.completedResult { display: flex; flex-direction: column; gap: 16px; }
 .completedRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
 .usage { display: flex; flex-wrap: wrap; gap: 16px; color: @tertiary; }
 .fileCard {

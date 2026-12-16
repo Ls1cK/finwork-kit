@@ -20,13 +20,23 @@
 .md {
   font-size: 15px;
 
+  p {
+    margin-bottom: 0.5em;
+  }
+
+  // 大模块之间间隔一般 1em，小模块 0.5em
+  :global([class$="-divider-horizontal"]),
+  :global([class*="-divider-horizontal "]) {
+    margin: 1em 0;
+  }
+
   &.doc > :first-child {
     margin-top: 0 !important;
   }
 
   /* --- 引用块 (Blockquote) - 融入品牌色 --- */
   blockquote {
-    margin: 1em 0;
+    margin: 0.5em 0;
     padding: 12px 16px;
     color: @secondary;
     background-color: @primary-bg;
@@ -43,7 +53,7 @@
   ul,
   ol {
     padding-left: 24px;
-    margin-bottom: 1rem;
+    margin-bottom: 0.5em;
     li {
       margin-bottom: 6px;
       // 可以选用一种更优雅的列表标记样式，或者保持默认
@@ -63,7 +73,7 @@
   // 这里我们样式化这个 pre 容器
   :global(.markdown-to-jsx-pre) {
     // 有些版本的 markdown-to-jsx 会加这个类名，如果没有，直接用 pre 标签选择器
-    margin: 1em 0;
+    margin: 0.5em 0;
     border-radius: 8px;
     overflow: hidden; // 配合圆角
     background-color: @bg-code-dark;
@@ -79,7 +89,7 @@
   /* --- 表格样式 --- */
   table {
     width: 100%;
-    margin-bottom: 1rem;
+    margin-bottom: 0.5em;
     border-collapse: collapse;
     border-spacing: 0;
     font-size: 14px;
@@ -109,7 +119,7 @@
 ul.md,
 ol.md {
   padding-left: 24px;
-  margin-bottom: 1rem;
+  margin-bottom: 0.5em;
   li {
     margin-bottom: 6px;
     // 可以选用一种更优雅的列表标记样式，或者保持默认
@@ -126,7 +136,7 @@ ol.md ul.md {
 
 table.md {
   width: 100%;
-  margin-bottom: 1rem;
+  margin-bottom: 0.5em;
   border-collapse: collapse;
   border-spacing: 0;
   font-size: 14px;
@@ -154,7 +164,7 @@ table.md {
 
 /* --- 引用块 (Blockquote) - 融入品牌色 --- */
 blockquote.md {
-  margin: 1em 0;
+  margin: 0.5em 0;
   padding: 12px 16px;
   color: @secondary;
   background-color: @primary-bg;
@@ -169,7 +179,7 @@ blockquote.md {
 
 :global(.markdown-to-jsx-pre).md {
   // 有些版本的 markdown-to-jsx 会加这个类名，如果没有，直接用 pre 标签选择器
-  margin: 1em 0;
+  margin: 0.5em 0;
   border-radius: 8px;
   overflow: hidden; // 配合圆角
   background-color: @bg-code-dark;
@@ -187,13 +197,13 @@ blockquote.md {
   // Antd Title 默认 margin 有点大，在文档里紧凑点更好
   &:global([class$="-typography"]),
   &:global([class*="-typography "]) {
-    margin-bottom: 1rem;
+    margin-bottom: 0.5em;
     font-weight: 600;
   }
 }
 
 .paragraph {
-  margin-bottom: 1rem;
+  margin-bottom: 0.5em;
 }
 
 /* --- 链接颜色强调 --- */
@@ -209,7 +219,7 @@ blockquote.md {
 
 /* --- 图片容器调整 --- */
 .image {
-  margin: 1em 0; // 给图片上下加点间距
+  margin: 0.5em 0; // 给图片上下加点间距
 }
 
 .cursor {
