@@ -37,6 +37,6 @@ features:
 </section>
 
 <aside className="finwork-release-note">
-  <strong>v1.0.0-beta.7</strong>
+  <strong>v1.0.0-alpha.0（内测中）</strong>
   <span>支持所有工具失败结果关联与统一中文状态展示，升级 OutputFilesCollapse 可折叠文件列表、路径时间格式化及禁用菜单提示，并支持 ChatErrorNotice 与 SkillOutputCard 失败提示。</span>
 </aside>
