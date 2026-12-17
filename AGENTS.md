@@ -35,7 +35,7 @@
 - Documentation uses public library imports mapped to src/ in both development and production builds. Only docs may depend on library code; library builds must not read docs or load dumi configuration.
 - Configure npm publishing and static-site deployment in separate external pipelines.
 - Do not add a publishing registry, token, release workflow or deployment workflow without an actual platform contract.
-- Do not infer publishing behavior from another project. README.md is the source of truth for build commands and artifact directories.
+- Do not infer publishing behavior from another project. DEVELOPMENT.md is the source of truth for build commands and artifact directories.
 
 ## Validation
 
