@@ -5,15 +5,15 @@ description: 安装 FinWork Kit、配置样式与主题并跑通第一条对话�
 
 # 快速开始
 
-当前版本为 **1.0.0-release.0**，处于**内测状态**（API、状态模型与样式细节仍在持续验证与调整中）。下面先用一组固定数据渲染消息，便于在接入接口前验证依赖和样式。只使用纯逻辑 SDK 时，完成安装后直接阅读 [SDK 概览](/sdk/overview)。
+当前处于**内测状态**（API、状态模型与样式细节仍在持续验证与调整中）。下面先用一组固定数据渲染消息，便于在接入接口前验证依赖和样式。只使用纯逻辑 SDK 时，完成安装后直接阅读 [SDK 概览](/sdk/overview)。
 
 ## 1. 安装依赖
 
-先在消费项目中确认当前源能看到目标版本。以下以当前版本 `1.0.0-release.0` 为例，实际版本以发布记录和查询结果为准。
+先在消费项目中查询当前源中可用的最新版本，再按实际版本号锁定安装：
 
 ```bash
 pnpm view @lz19.02/finwork-kit versions
-pnpm add -E @lz19.02/finwork-kit@1.0.0-release.0
+pnpm add -E @lz19.02/finwork-kit@<version>
 pnpm list @lz19.02/finwork-kit
 ```
 

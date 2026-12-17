@@ -37,5 +37,5 @@ features:
 </section>
 
 <aside className="finwork-release-note">
-  <span>当前版本 v1.0.0-release.0，处于内测阶段。首次接入请从「快速开始」核对依赖，接入实时对话可在「SDK」中逐帧查看回答如何更新。</span>
+  <span>当前处于内测阶段。首次接入请从「快速开始」核对依赖，接入实时对话可在「SDK」中逐帧查看回答如何更新。</span>
 </aside>
