@@ -116,14 +116,33 @@ export const AiMessage = memo(function AiMessage({
   processingIndicator = <LoadingOutlined aria-label="正在处理" />, error,
   children, output, footer, suggestions, className, style,
 }: AiMessageProps) {
+  const hasOutput = output != null && output !== false;
+  const hasFooter = footer != null && footer !== false;
+  const hasSuggestions = suggestions != null && suggestions !== false;
   return (
     <div className={`${styles.aiMessage} ${className ?? ''}`} style={style} aria-busy={connecting || processing}>
       <div className={styles.aiHeader}>{connecting ? <LoadingOutlined aria-label="正在连接" /> : avatar}<span>{title}</span></div>
       <div className={styles.aiContent}>
         {children}
-        {output}
-        {error ? <ChatErrorNotice message={error} /> : (
-          <>{processing ? processingIndicator : footer}{suggestions}</>
+        {error ? (
+          <>
+            {hasOutput && <div className={styles.aiFooter}>{output}</div>}
+            <ChatErrorNotice message={error} />
+          </>
+        ) : processing ? (
+          <>
+            {hasOutput && <div className={styles.aiFooter}>{output}</div>}
+            {processingIndicator}
+            {hasSuggestions && <div className={styles.aiFooter}>{suggestions}</div>}
+          </>
+        ) : (
+          (hasOutput || hasFooter || hasSuggestions) && (
+            <div className={styles.aiFooter}>
+              {output}
+              {footer}
+              {suggestions}
+            </div>
+          )
         )}
       </div>
     </div>

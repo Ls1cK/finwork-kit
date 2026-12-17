@@ -69,6 +69,20 @@
 .aiMessage { display: flex; flex-direction: column; gap: 0.5em; width: 100%; min-width: 0; }
 .aiHeader { display: flex; align-items: center; gap: 8px; color: @primary; font-size: 16px; font-weight: 500; }
 .aiContent { display: flex; flex-direction: column; min-width: 0; }
+.aiFooter {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.aiContent > * + .aiFooter {
+  margin-top: 0.5em;
+}
 
 .chatErrorNotice {
   &:global([class$="-alert"]),
@@ -148,19 +162,12 @@
   }
 }
 
-.aiContent > * + .chatErrorNotice {
-  margin-top: 8px;
-}
 .systemMessage { margin: 16px 0; text-align: center; font-size: 13px; font-style: italic; }
 .assistantContent {
   width: 100%;
   min-width: 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
-
-  &:not(:last-child) {
-    padding-bottom: 0.5em;
-  }
 }
 .thinkContent { color: @secondary; line-height: 1.5; overflow-wrap: break-word; overflow-wrap: anywhere; }
 
@@ -294,6 +301,8 @@
 .compressStatus { display: inline-flex; align-items: center; gap: 8px; line-height: 20px; font-size: 16px; > span:last-child { color: @tertiary; font-size: 15px; } }
 .subAgentList { display: flex; flex-direction: column; gap: 16px; }
 .subAgentCollapse {
+  margin-bottom: 0.5em;
+
   > :global([class$="-collapse"]),
   > :global([class*="-collapse "]) {
     border-radius: 12px;
@@ -359,7 +368,7 @@
   &:global([class$="-btn"]),
   &:global([class*="-btn "]) { color: @primary; }
 }
-.suggestions { margin: 16px 0; }
+.suggestions { margin: 0 0 1em; }
 .suggestionTitle { color: @secondary; font-size: 13px; font-weight: 600; }
 
 .suggestion {
@@ -386,7 +395,7 @@
   }
 }
 
-.completedResult { display: flex; flex-direction: column; gap: 16px; }
+.completedResult { display: flex; flex-direction: column; gap: 0.5em; margin-bottom: 1em; }
 .completedRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
 .usage { display: flex; flex-wrap: wrap; gap: 16px; color: @tertiary; }
 .fileCard {
@@ -418,7 +427,7 @@
   .fileTitle { .truncate(); font-weight: 400; }
   .actions { flex-wrap: nowrap; }
 }
-.outputFiles { display: flex; flex-direction: column; gap: 1em; margin-bottom: 1em; }
+.outputFiles { display: flex; flex-direction: column; gap: 0.5em; margin-bottom: 1em; }
 .allOutputFiles { width: 100%; background: @hover; }
 .allOutputFiles:hover { border-color: @border; }
 .outputFilesPanel {

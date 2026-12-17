@@ -10,7 +10,7 @@
 .answer {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 1em;
   min-width: 0;
 }
 
@@ -42,7 +42,7 @@
 }
 
 .events {
-  --event-gap: 20px;
+  --event-gap: 1em;
   --marker-center: calc(8px + var(--event-icon-size) / 2);
   display: flex;
   flex-direction: column;
@@ -122,12 +122,17 @@
   overflow-wrap: anywhere;
 }
 
+.event[data-kind='footer'] .eventBody > :last-child,
+.footer > :last-child {
+  margin-bottom: 0;
+}
+
 .event[data-kind='leader'] .eventBody,
 .dispatchCard,
 .reportCard {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5em;
   padding: 12px 16px;
   border: 1px solid @border;
   border-radius: 12px;
@@ -198,6 +203,10 @@
 .leaderProcessCollapse {
   margin-bottom: 0.5em;
 
+  &[data-expanded='true'] {
+    margin-bottom: 0;
+  }
+
   > :global([class$="-collapse"]),
   > :global([class*="-collapse "]) {
     > :global([class$="-collapse-item"]),
@@ -224,10 +233,64 @@
   margin: 0;
 }
 
-.leaderText,
+.leaderText {
+  > :first-child,
+  > :first-child > :first-child,
+  > :first-child > :first-child > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child,
+  > :last-child > :last-child,
+  > :last-child > :last-child > :last-child,
+  > :last-child > ul:last-child > li:last-child,
+  > :last-child > ol:last-child > li:last-child,
+  > :last-child > :last-child > ul:last-child > li:last-child,
+  > :last-child > :last-child > ol:last-child > li:last-child,
+  > :last-child > :last-child > :last-child > ul:last-child > li:last-child,
+  > :last-child > :last-child > :last-child > ol:last-child > li:last-child {
+    margin-bottom: 0;
+  }
+}
+
 .reportBody {
-  > div > :first-child { margin-top: 0; }
-  > div > :last-child { margin-bottom: 0; }
+  > :first-child,
+  > div > :first-child,
+  > div > div > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child,
+  > div > :last-child,
+  > div > div > :last-child,
+  > :last-child > ul:last-child > li:last-child,
+  > :last-child > ol:last-child > li:last-child,
+  > div > ul:last-child > li:last-child,
+  > div > ol:last-child > li:last-child,
+  > div > div > ul:last-child > li:last-child,
+  > div > div > ol:last-child > li:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.leaderText > .leaderProcessCollapse:last-child {
+  > :global([class$="-collapse"]),
+  > :global([class*="-collapse "]) {
+    > :global([class$="-collapse-item"]),
+    > :global([class*="-collapse-item "]) {
+      > :global([class$="-collapse-content"]),
+      > :global([class*="-collapse-content "]) {
+        > :global([class$="-collapse-content-box"]),
+        > :global([class*="-collapse-content-box "]) {
+          > :last-child,
+          > :last-child > :last-child,
+          > :last-child > :last-child > :last-child {
+            margin-bottom: 0;
+          }
+        }
+      }
+    }
+  }
 }
 
 .leaderText,
@@ -258,8 +321,8 @@
 }
 
 .dispatch + .dispatch {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 0.5em;
+  padding-top: 0.5em;
   border-top: 1px solid @border-light;
 }
 
