@@ -563,6 +563,19 @@ test('controlled expansion and callbacks work without a Provider', async () => {
     await render(h(ui.StreamingMarkdownRenderer, { content: '第一段', isStreaming: true }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 70)); });
     assert.match(container.textContent, /第一段/);
+    await render(h(ui.StreamingMarkdownRenderer, { content: 'line1\nline2\r\n  \r\npara2\n\n', isStreaming: true }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });
+    const mdParas = [...container.querySelectorAll('[class*="_plainParagraph_"]')];
+    assert.equal(mdParas.length, 3);
+    assert.equal(mdParas[0].textContent, 'line1\nline2');
+    assert.equal(mdParas[1].textContent, 'para2');
+    assert.equal(mdParas[2].textContent, '|');
+    await render(h(ui.ThinkContent, { content: 'step1\n\n', expanded: true, isStreaming: true }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)); });
+    const thinkParas = [...container.querySelectorAll('[class*="_plainParagraph_"]')];
+    assert.equal(thinkParas.length, 2);
+    assert.equal(thinkParas[0].textContent, 'step1');
+    assert.equal(thinkParas[1].textContent, '|');
     await render(h(ui.StreamingMarkdownRenderer, { content: '**最终结果**', isStreaming: false }));
     assert.equal(container.querySelector('strong').textContent, '最终结果');
 
@@ -1709,4 +1722,21 @@ test('UserQuestionInput, UserQuestionAnswerPreview, RandomNumAvatar, command col
       else delete globalThis[key];
     }
   }
+});
+
+test('plain text rendering and ThinkContent split blank lines into paragraphs with 1.5 line-height', () => {
+  const idleThink = html(ui.ThinkContent, {
+    content: '\n\nfirst\nsecond\r\n\t\r\nthird\n\n',
+    expanded: true,
+  });
+  const thinkParas = idleThink.match(/_plainParagraph_[\w-]+/g) ?? [];
+  assert.equal(thinkParas.length, 2);
+  assert.match(idleThink, /<span class="[^"]*_plainParagraph_[^"]*">first\nsecond<\/span>/);
+  assert.match(idleThink, /<span class="[^"]*_plainParagraph_[^"]*">third<\/span>/);
+  assert.doesNotMatch(idleThink, /_thinkContent_[\w-]+ [^"]*_plainText_/);
+
+  assert.match(kitCss, /\._plainText_[\w-]+\{display:block;line-height:1\.5\}/);
+  assert.match(kitCss, /\._plainParagraph_[\w-]+\{display:block;white-space:pre-wrap;margin:0 0 0?\.5em\}/);
+  assert.match(kitCss, /\._plainParagraph_[\w-]+:last-child\{margin-bottom:0\}/);
+  assert.match(kitCss, /\._thinkContent_[\w-]+\{[^}]*line-height:1\.5/);
 });

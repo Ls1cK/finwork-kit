@@ -19,13 +19,15 @@ description: 组合 MessageActions 操作按钮组、SuggestedQuestions 推荐�
 
 ### 在普通对话与 OPC 页脚中的区别写法
 
+`ChatCompletedResult.status` 支持 `success`、`error`、`timeout` 和 `uncompleted`。当 SDK 返回 `cancelled` 时，可以省略图标并显示“已中断”。OPC 的 `timelineFooterStatus` 可以直接接收 `cancelled`。
+
 ```tsx | pure
 import { ChatCompletedResult, MessageActions, OpcAnswer } from '@lz19.02/finwork-kit/chat/ui';
 
 // 1. 普通对话：在 ChatCompletedResult 上直接展示状态图标、文案、耗时和操作按钮
 <ChatCompletedResult
-  status={completion.status}
-  message={completion.message}
+  status={completion.status === 'cancelled' ? undefined : completion.status}
+  message={completion.message || (completion.status === 'cancelled' ? '已中断' : undefined)}
   usage={['耗时 3.2 秒', '总计 1,280 tokens']}
   actions={<MessageActions actions={actions} />}
 />;

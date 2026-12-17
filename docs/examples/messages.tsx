@@ -1,4 +1,4 @@
-import { AiMessage, MessageContentList, UserMessage } from '@lz19.02/finwork-kit/chat/ui';
+import { AiMessage, MessageContentList, MessageItem, UserMessage } from '@lz19.02/finwork-kit/chat/ui';
 import type { MessageContent } from '@lz19.02/finwork-kit/chat/ui';
 import '@lz19.02/finwork-kit/chat/style.css';
 
@@ -10,10 +10,14 @@ const list: MessageContent[] = [
 export default function Messages() {
   return (
     <div style={{ display: 'grid', gap: 24 }}>
-      <UserMessage content="请帮我整理本次任务的工作清单。" />
-      <AiMessage>
-        <MessageContentList list={list} />
-      </AiMessage>
+      <MessageItem role="user">
+        <UserMessage content="请帮我整理本次任务的工作清单。" />
+      </MessageItem>
+      <MessageItem role="assistant">
+        <AiMessage>
+          <MessageContentList list={list} />
+        </AiMessage>
+      </MessageItem>
     </div>
   );
 }

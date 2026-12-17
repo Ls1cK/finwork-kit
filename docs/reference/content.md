@@ -33,7 +33,7 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
    - **内置工具**（如 `WRITE` / `READ_FILE` / `EDIT` / `GREP` / `GLOB` / `SKILL` / `TEAMASSIGN`）：按运行态/完成态展示中文标签（如 `正在写入文件` → `文件写入完成`）；失败时将末尾「完成」替换为「失败」（如 `文件写入失败`，或 `<工具名>失败`）。
    - **MCP 工具**：`正在调用 MCP : <server> - <tool>` → `调用 MCP 完成 : <server> - <tool>` / `调用 MCP 失败 : <server> - <tool>`。
 2. **阶段判断**：若工具未收到 `responseReceived` 且 `inputComplete`/`inputEnded` 为真且仍在流式，显示「等待执行结果」；若参数仍在流式输出且未 `inputComplete`，显示「正在输入参数」；收到 `responseReceived` 或失败/退出流式后显示完成/失败。
-3. **失败判定（`isToolExecutionFailed`）**：满足以下任一条件即标记 `data-failed="true"` 并启用错误前景色：`state` / `status`（忽略大小写）为 `error` / `timeout` / `cancelled` / `uncompleted` / `failed`；`error` 字段为非空字符串；或 `returncode`（含 `output.returncode`）为非零整数。
+3. **失败判定（`isToolExecutionFailed`）**：满足以下任一条件即标记 `data-failed="true"` 并启用错误前景色：`state`（未提供字符串时读取 `status`，忽略大小写）为 `error` / `timeout` / `cancelled` / `uncompleted` / `failed`；`error` 字段为非空字符串；或 `returncode`（缺失时读取 `output.returncode`）为非零有限数值或非零整数字符串。
 4. **单行预览与详情（`getToolOutputDetails`）**：命令工具取 `input.command` / `delta.command`；其他工具按工具对应的字段优先读取 `input` 并回退至 `delta`（`file_path` 仅展示文件名），头部使用 CSS 单行省略；展开后依次显示非空的 `input`、`output`、`stdout`、`stderr`、`error`（按输出文本自动去重），全空时占位 `/`。
 
 > 新接入建议直接使用 `ToolExecutionCard`（`MessageContentList` 已默认切换至该卡片）；`ToolCallMsg` 与 `ToolCallResponse` 仍保留导出以兼容既有业务渲染器。
@@ -224,20 +224,13 @@ description: 内容列表分发、正文、思考、轻量化工具执行卡片�
 
 | 函数 | 参数 | 返回值 | 说明 |
 | --- | --- | --- | --- |
-| `getContentKey` | `item: MessageContent` | `string` | 返回 `` `${item.type}_${item.msg_content_id || item.id}` ``，用作列表项 React key 及命令工具受控折叠 key |
-| `getContentCollapseKey` | `item: MessageContent` | `string` | 返回 `` `${item.id || item.msg_content_id}_${item.type}` ``，用于非命令工具、思考块与子智能体的受控折叠 key |
+| `getContentKey` | `item: MessageContent` | `string` | 先取 `msg_content_id`，缺失时用 `id`。类型在前，如 `TOOL_CALL_m1` |
+| `getContentCollapseKey` | `item: MessageContent` | `string` | 先取 `id`，缺失时用 `msg_content_id`。类型在后，如 `m1_TOOL_CALL` |
 | `isToolExecutionFailed` | `item: MessageContent` | `boolean` | 统一判定工具是否失败（覆盖 `state`/`status`、`error` 与非零 `returncode`） |
 | `getToolOutputDetails` | `item: MessageContent` | `ToolExecutionDetail[]` | 提取并去重工具的 `output` / `stdout` / `stderr` / `error` 详情段 |
 | `formatToolDetail` | `value: unknown` | `string \| undefined` | 将工具参数或输出格式化为字符串（对象自动 `JSON.stringify(..., 2)`） |
 
-```tsx | pure
-import { getContentCollapseKey, MessageContentList, type MessageContent } from '@lz19.02/finwork-kit/chat/ui';
-
-// 例如初始化某个工具项默认展开（其他保持折叠）
-const initialExpanded = {
-  [getContentCollapseKey(firstToolItem)]: true,
-};
-```
+例如 `{ id: 't1', type: 'TOOL_CALL', tool_call_name: 'BASH' }` 的展开键为 `TOOL_CALL_t1`。换成 `READ` 时，展开键为 `t1_TOOL_CALL`。受控模式下同时提供 `contentExpandedMap` 与 `onContentExpandedChange`，直接使用回调中的键即可。
 
 ## 扩展内容与过程拆分完整示例
 

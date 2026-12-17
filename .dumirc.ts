@@ -55,6 +55,10 @@ export default defineConfig({
   resolve: { docDirs: ['docs'], atomDirs: [] },
   autoAlias: false,
   alias: sourceAliases,
+  chainWebpack(config: { resolve: { set: (key: string, value: unknown) => void } }) {
+    // SDK 示例直接使用源码，兼容 core 内部带 .js 后缀的 ESM 导入。
+    config.resolve.set('extensionAlias', { '.js': ['.js', '.ts'] });
+  },
   outputPath: 'site-dist/uat/oa',
   mfsu: false,
 });

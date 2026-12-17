@@ -33,6 +33,17 @@ import { MessageFileList, OutputFilesCollapse } from '@lz19.02/finwork-kit/chat/
 />
 ```
 
+## 为什么没有显示下载入口
+
+| 传入的数据 | 默认显示 | 要启用的操作 |
+| --- | --- | --- |
+| `uploadFiles`（`IN-01`、`OUT-06`） | 用户附件列表 | 给 `MessageFileList` 传 `onPreview` |
+| `outputFiles`（`OUT-01`） | 普通文件面板，默认最多显示前三项 | `onPreviewFile` 处理单行预览，`onPreviewAll` 处理查看全部，`onDownload` 添加单行下载 |
+| `outputPkgFiles`（`OUT-02`） | 单独传 `packageFile` 不会创建面板 | 需要非空 `outputFiles`、`packageFile` 和 `onDownload` 才显示「下载所有文件」 |
+| `outputSkillPkgFiles`（`OUT-03`） | 传给 `skillFiles` 后逐张展示技能卡片 | `onPreviewSkill` 和 `onDownload` 作用于当前技能文件 |
+
+组件不会根据 `fileStatus` 自动拦截下载。只有部分文件可下载时，可用 `getFileActions` 为各行提供带 `disabledReason` 的操作，并省略内置的 `onDownload`，避免出现两个下载入口。若保留整包下载但要单独控制行内操作，可用 `renderFile` 自定义行。
+
 ## API
 
 以下四个组件均支持 `className?: string` 和 `style?: CSSProperties`。泛型 `T extends MessageFile` 会把宿主文件的额外字段（如 `fileUrl`、`fileSource`、`size`）原样带入 `onPreview` / `onDownload` / `renderFile` / `renderSkill` 回调。
@@ -90,7 +101,7 @@ import { MessageFileList, OutputFilesCollapse } from '@lz19.02/finwork-kit/chat/
 | outputFiles | `readonly T[]` | 必填 | 产出文件列表（> 0 时展示可折叠面板） |
 | skillFiles | `readonly T[]` | `[]` | 技能产出文件列表，逐张渲染为 `SkillOutputCard` |
 | packageFile | `T` | — | 整轮打包文件对象；仅在**同时提供 `packageFile` 与 `onDownload`** 时显示面板头部“下载所有文件”按钮 |
-| downloading | `boolean` | `false` | 透传给技能卡片、单行下载菜单及头部打包下载按钮的 loading 状态 |
+| downloading | `boolean` | `false` | 技能卡片和整包下载按钮显示加载状态，单行下载菜单禁用 |
 | title | `ReactNode` | `'本轮对话所有文件'` | 面板头部标题 |
 | expanded | `boolean` | — | 面板受控展开状态 |
 | defaultExpanded | `boolean` | `true` | 面板非受控初始展开状态 |

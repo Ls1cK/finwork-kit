@@ -13,6 +13,7 @@ description: FinWork Kit 的组件层级关系、按需选型指南、完整清�
 | --- | --- | --- |
 | 整轮普通对话（用户 + 助手） | `MessageItem` 包裹 `UserMessage` 与 `AiMessage`；正文交由 `MessageContentList` 分发 | [消息布局](/reference/messages) |
 | 单条回答正文 / 独立思考 / 单次工具卡片 | 直接使用 `AssistantContent`、`ThinkContent`、`ToolExecutionCard` 或 `AskUserQuestionContent` | [消息内容](/reference/content) |
+| 需要用户在当前轮选择选项或输入补充信息 | 用 `UserQuestionInput` 收集答案，提交成功后由列表或 `UserQuestionAnswerPreview` 回显 | [交互追问](/reference/content#userquestioninput) |
 | 子智能体集群状态与悬停详情 | 在 `MessageContentList` 传 `SUBAGENTS` 块，或独立使用 `MultiSubAgentCard` / `SubAgentListItem` | [子智能体](/reference/subagents) |
 | OPC 多专家协作时间线与执行详情抽屉 | 统一列表内用 `MessageItem(role="opc_assistant")` + `OpcAnswer`（或独立 `OpcRound`），详情区用 `OpcExpertPanel` | [OPC 协作对话](/reference/opc) |
 | 上传附件与产出文件 / 技能包 | `MessageFileList` 放入 `UserMessage.files`；`OutputFilesCollapse` 放入 `AiMessage.output` 或 OPC 页脚 | [文件展示](/reference/files) |
@@ -31,7 +32,7 @@ MessageItem (role="user" | "assistant" | "system")
     │   ├── THINK_MSG       → ThinkContent → StreamingTextRenderer
     │   ├── ASSISTANT_MSG   → AssistantContent → StreamingMarkdownRenderer → ReferenceAnchor
     │   ├── TOOL_CALL       → ToolExecutionCard
-    │   ├── TOOL_RESPONSE   → ToolCallResponse → MarkdownCodeBlock
+    │   ├── TOOL_RESPONSE   → ToolExecutionCard（独立命令结果）
     │   ├── SUBAGENTS       → MultiSubAgentCard → SubAgentListItem
     │   ├── CONTEXT_COMPRESS→ ContextCompressContent
     │   └── ASK_USER_QUESTION → AskUserQuestionContent
@@ -80,8 +81,11 @@ MessageItem (role="opc_assistant") 或 OpcRound
 | `TaskCompletedSplit` | 组件 | 过程面板与结论分隔布局：`title`、`process`、`conclusion`、展开属性 | [消息内容](/reference/content) |
 | `MultiSubAgentCard<T>` | 组件 | 子智能体集群折叠列表：`subagents`、`title`、`onSelect`、`renderSubAgent` | [子智能体](/reference/subagents) |
 | `SubAgentListItem<T>` | 组件 | 单个子智能体卡片（含悬浮 prompt 预览与确定性头像）：`subagent`、`label`、`avatar`、`color`、`prompt`、`onSelect` | [子智能体](/reference/subagents) |
-| `getContentKey` | 函数 | 返回内容条目默认 React key（`${item.type}_${item.msg_content_id || item.id}`） | [消息内容](/reference/content) |
-| `getContentCollapseKey` | 函数 | 返回内容条目受控折叠映射 key（`${item.id || item.msg_content_id}_${item.type}`） | [消息内容](/reference/content) |
+| `UserQuestionInput` | 组件 | 展示选项与自由输入，处理提交等待与失败重试 | [交互追问](/reference/content#userquestioninput) |
+| `UserQuestionAnswerPreview` | 组件 | 独立展示问题、已选选项与补充回答 | [消息内容](/reference/content) |
+| `RandomNumAvatar` | 组件 | 根据编号选择固定头像，支持自定义兜底内容 | [消息内容](/reference/content#randomnumavatar) |
+| `getContentKey`、`getContentCollapseKey` | 函数 | 生成列表项和受控折叠的键 | [辅助函数](/reference/content#辅助函数) |
+| `isToolExecutionFailed`、`getToolOutputDetails`、`formatToolDetail` | 函数 | 判断工具失败、提取输出、格式化详情 | [辅助函数](/reference/content#辅助函数) |
 
 ### OPC 协作对话
 
@@ -93,6 +97,7 @@ MessageItem (role="opc_assistant") 或 OpcRound
 | `OpcExpertPanel` | 组件 | 右侧/抽屉专家执行详情面板：`members`、`memberId`、`onMemberChange`、`tasks`、`taskId`、`onTaskChange`、`status`、`headerAction`、`scrollRef`、`contentRef` | [OPC 协作对话](/reference/opc) |
 | `OpcAvatar` | 组件 | 团长（紫色团队图标）与团员头像：`role`、`src`、`size` | [OPC 协作对话](/reference/opc) |
 | `OpcStatus` | 组件 | 状态标签及详情触发按钮：`status`、`label`、`iconOnly`、`action` | [OPC 协作对话](/reference/opc) |
+| `getOpcExpertStatus`、`getOpcExecutionTarget` | 函数 | 根据回复和派发结果计算显示状态，生成详情定位目标 | [辅助函数](/reference/opc#辅助函数) |
 
 ### 文件与操作
 
@@ -101,7 +106,7 @@ MessageItem (role="opc_assistant") 或 OpcRound
 | `MessageFileCard<T>` | 组件 | 单文件卡片（预览/下载操作）：`file`、`title`、`icon`、`actions`、`onPreview`、`onDownload`、`downloading` | [文件展示](/reference/files) |
 | `MessageFileList<T>` | 组件 | 横向滚动文件列表：`files`、`label`、`getFileKey`、`renderFile`、`onPreview` | [文件展示](/reference/files) |
 | `SkillOutputCard<T>` | 组件 | 技能产物卡片（警告色边框、文件夹图标与默认去扩展名标题）：继承 `MessageFileCard` | [文件展示](/reference/files) |
-| `OutputFilesCollapse<T>` | 组件 | 技能卡片与整轮输出打包卡片：`outputFiles`、`skillFiles`、`packageFile`、`downloading`、`onPreviewAll`、`onPreviewSkill`、`onDownload` | [文件展示](/reference/files) |
+| `OutputFilesCollapse<T>` | 组件 | 技能卡片、可折叠文件列表与整轮下载：`outputFiles`、`skillFiles`、`packageFile`、`downloading`、`onPreviewAll`、`onPreviewSkill`、`onDownload` | [文件展示](/reference/files) |
 | `MessageActions` | 组件 | 消息底部操作按钮组：`actions`（`active`/`loading`/`disabled`）、`children` | [消息操作](/reference/actions) |
 | `SuggestedQuestions` | 组件 | 推荐追问列表：`questions`、`title`、`disabled`、`onSelect` | [消息操作](/reference/actions) |
 | `ChatCompletedResult` | 组件 | 完成态图标、文案、用量与操作区：`status`、`message`、`actions`、`usage`、`children` | [消息操作](/reference/actions) |
@@ -139,7 +144,7 @@ MessageItem (role="opc_assistant") 或 OpcRound
 
 - **非受控**：省略 `expanded`，组件内部维护本地 state，可通过 `defaultExpanded` 设置初始值。
 - **受控**：传入布尔值 `expanded`，组件本身不再切换内部状态，调用方需在 `onExpandedChange(next)`（或列表的 `onContentExpandedChange(key, next)`）更新并回传新值。
-- **列表映射**：`MessageContentList` 内部使用 `getContentCollapseKey(item)`（即 `${item.id || item.msg_content_id}_${item.type}`）生成每项 key；命令工具参数与结果展开区还会分别读取 `${key}_input` 与 `${key}_output`。
+- **列表映射**。直接保存 `onContentExpandedChange(key, expanded)` 返回的键值对。命令工具使用 `getContentKey`，其他工具、思考块与子智能体使用 `getContentCollapseKey`。不同回答分别保存映射，避免相同 ID 的块互相影响。
 
 ### 3. 过程与结论拆分
 

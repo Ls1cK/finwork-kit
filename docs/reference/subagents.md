@@ -5,7 +5,7 @@ description: 使用 MultiSubAgentCard 与 SubAgentListItem 展示普通对话中
 
 # 子智能体
 
-普通对话中当后端派发并行子智能体时，会输出 `type="SUBAGENTS"` 内容块。`MultiSubAgentCard` 提供集群级折叠卡片与聚合状态标题，`SubAgentListItem` 负责展示单个智能体卡片、确定性头像与悬浮提示框。
+普通对话的 SDK 会将子智能体相关事件归并成 `type="SUBAGENTS"` 内容块。`MultiSubAgentCard` 提供集群级折叠卡片与聚合状态标题，`SubAgentListItem` 负责展示单个智能体卡片、确定性头像与悬浮提示框。
 
 <code src="../examples/subagents.tsx"></code>
 
@@ -25,6 +25,8 @@ import { MessageContentList, type SubAgent } from '@lz19.02/finwork-kit/chat/ui'
   }}
 />
 ```
+
+使用 SDK 时，详情保存在对应组的 `item.subAgentRenderConfig?.subAgentContents[subagent.id]`，其中 `contentList` 和 `activeContentId` 可再次传入 `MessageContentList`。建议只保存选中的组 ID 和成员 ID，每次从最新快照读取详情。成员刚创建时可能尚无内容。
 
 ### 方式二：独立定制样式与头像
 

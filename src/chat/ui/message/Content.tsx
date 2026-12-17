@@ -55,7 +55,7 @@ export const ThinkContent = memo(function ThinkContent({
   );
   return (
     <MessageCollapse {...collapseProps} className={`${styles.thinkCollapse} ${collapseProps.className ?? ''}`} arrowPlacement="inline" title={heading}>
-      <div className={`${styles.thinkContent} ${renderContent ? '' : styles.plainText}`} aria-busy={isStreaming}>
+      <div className={styles.thinkContent} aria-busy={isStreaming}>
         {renderContent ? renderContent(content, isStreaming) : <StreamingTextRenderer content={content} isStreaming={isStreaming} />}
       </div>
     </MessageCollapse>

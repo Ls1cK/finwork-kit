@@ -5,7 +5,19 @@ description: FinWork Kit 的定位、公开入口、职责边界与接入路径�
 
 # 介绍
 
-`@lz19.02/finwork-kit` 是一个面向智能体对话场景的 TypeScript 组件与纯逻辑工具库。它将**事件归并/历史回放**与 **React 展示原语**解耦，使同一套协议状态既可以驱动前端交互，也可以在 Node ESM 中独立执行测试或离线回放。
+`@lz19.02/finwork-kit` 用来展示智能体对话。已有回答数据时，可以直接使用 React 组件。收到的是逐条推送的事件或历史记录时，可以先用 SDK 整理成一轮回答，再交给组件展示。
+
+## 从手头的数据开始
+
+| 你拿到的数据 | 第一步 | 得到什么 |
+| --- | --- | --- |
+| 一段 Markdown 字符串 | [选择正文组件](/reference/markdown) | 静态文档或逐步更新的回答 |
+| 已整理好的思考、工具、正文数组 | [渲染第一条对话](/guide/getting-started) | 一组按顺序展示的消息 |
+| SSE 回调中的 `event.data` | [逐帧查看状态变化](/sdk/overview) | 当前回答的最新快照 |
+| 详情接口返回的记录数组 | [回放历史对话](/sdk/overview#回放历史对话) | 每轮的提问、回答、文件和解析问题 |
+| 已有 `RoundState` | [对接组件](/sdk/components) | 普通对话或 OPC 协作时间线 |
+
+这里的**一轮**指一次提问及其对应的回答。一个任务可以有多轮，一轮可以包含多段正文、工具调用和追问。SDK 每次更新的是其中一轮，任务列表和当前选中的轮次由应用保存。
 
 ## 核心设计原则
 
@@ -44,8 +56,4 @@ Kit 统一覆盖两类智能体执行模式，并在实时流与历史回放阶�
 | 普通对话 | `'ordinary'` | `OrdinaryRoundState`（`contentList`、`activeContentId`、`referenceList`、`pendingQuestion`、`completion`、`executionUsage`、`suggestedQuestions`） | `MessageItem` + `AiMessage` + `MessageContentList` |
 | OPC 协作对话 | `'opc'` | `OpcRoundState`（`timeline`、`replies`、`assignments`、`contentList`、`summary`、`completion`、`executionUsage`） | `MessageItem(role="opc_assistant")` + `OpcAnswer` / `OpcRound` + `OpcExpertPanel` |
 
-## 选择接入方式
-
-1. **仅使用 UI 组件**：你的应用已有自己的状态格式或适配器，只需把数据映射为对应 props，前往 [快速开始](/guide/getting-started) 与 [组件总览](/reference/overview)。
-2. **使用 SDK + UI 组件（推荐新接入）**：从零接入 SSE 事件流与历史详情回放，建议依次阅读 [快速开始](/guide/getting-started) → [SDK 概览](/sdk/overview) → [对接组件](/sdk/components)。
-3. **仅在后端或测试中使用纯逻辑 SDK**：在 Node ESM 中只导入 `chat/core-sse` 与 `chat/core-detail`，无需安装或加载 Antd 与 CSS，直接查阅 [SDK 概览](/sdk/overview)。
+普通对话中也可以有多个子智能体。若它们挂在一条 `SUBAGENTS` 消息下，使用[子智能体组件](/reference/subagents)。协议中有团长派发、专家回复和团队总结时，使用 [OPC 协作对话](/reference/opc)。

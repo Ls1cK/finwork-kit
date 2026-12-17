@@ -19,6 +19,26 @@ const STRONG_MARKDOWN_RE =
   /(```|^ {0,3}~{3,}|^\s*#{1,6}\s|\*\*[^*]+\*\*|^\s*[-*+]\s|^\s*\d+\.\s|\[.*\]\(.*\)|^\s*>\s)/m;
 const REF_HREF_PREFIXES = ['#ref:', '#ref='] as const;
 
+function splitPlainParagraphs(text: string, isStreaming: boolean): string[] {
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const parts = normalized.split(/\n[ \t]*\n+/);
+  if (!isStreaming) {
+    while (parts.length > 1 && parts[0] === '') parts.shift();
+    while (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
+  }
+  return parts;
+}
+
+function renderPlainParagraphs(text: string, showCursor: boolean): ReactNode {
+  const paragraphs = splitPlainParagraphs(text, showCursor);
+  return paragraphs.map((paragraph, index) => (
+    <span className={styles.plainParagraph} key={index}>
+      {paragraph}
+      {showCursor && index === paragraphs.length - 1 && <span className={styles.cursor}>|</span>}
+    </span>
+  ));
+}
+
 export const StreamingMarkdownRenderer = memo(function StreamingMarkdownRenderer({
   content, isStreaming = false, refAnchors, renderReference, onCopy, overrides,
 }: StreamingMarkdownRendererProps) {
@@ -53,7 +73,7 @@ export const StreamingMarkdownRenderer = memo(function StreamingMarkdownRenderer
   }), [renderReference, overrides]);
 
   if (!markdown) {
-    return <div className={`${styles.md} ${styles.plainText}`}>{displayed}<span className={styles.cursor}>|</span></div>;
+    return <div className={`${styles.md} ${styles.plainText}`}>{renderPlainParagraphs(displayed, true)}</div>;
   }
   return (
     <MarkdownViewer
@@ -70,9 +90,5 @@ export interface StreamingTextRendererProps {
 
 export const StreamingTextRenderer = memo(function StreamingTextRenderer({ content, isStreaming = false }: StreamingTextRendererProps) {
   const displayed = useSmoothStream(content, isStreaming);
-  return (
-    <span className={styles.plainText}>
-      {displayed}{isStreaming && <span className={styles.cursor}>|</span>}
-    </span>
-  );
+  return <span className={styles.plainText}>{renderPlainParagraphs(displayed, isStreaming)}</span>;
 });

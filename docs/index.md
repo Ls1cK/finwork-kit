@@ -37,6 +37,5 @@ features:
 </section>
 
 <aside className="finwork-release-note">
-  <strong>v1.0.0-alpha.0（内测中）</strong>
-  <span>支持所有工具失败结果关联与统一中文状态展示，升级 OutputFilesCollapse 可折叠文件列表、路径时间格式化及禁用菜单提示，并支持 ChatErrorNotice 与 SkillOutputCard 失败提示。</span>
+  <span>FinPlus 内部迁移已完成初步自测，当前正在 dev 环境内测。首次接入请从「快速开始」核对依赖，接入实时对话可在「SDK」中逐帧查看回答如何更新。</span>
 </aside>

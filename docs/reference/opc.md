@@ -5,7 +5,7 @@ description: 组合团长回复、任务派发、团员回传、时间线完成�
 
 # OPC 协作对话
 
-OPC（One-Person Company / 多专家协同）对话包含“团长推进—任务派发—团员回传—完成页脚”时间线与可切换成员/任务的详情抽屉：
+OPC 多专家协作对话包含“团长推进—任务派发—团员回传—完成页脚”时间线与可切换成员/任务的详情抽屉：
 
 - **统一消息列表场景**：在 `MessageItem(role="opc_assistant")` 内传入 `OpcAnswer`。
 - **独立单轮场景**（如分享页或单任务调试页）：直接使用 `OpcRound`（内置锚点 `id`、`userMessage` 与 `OpcAnswer`）。
@@ -53,7 +53,7 @@ import { ChatCompletedResult, OpcAnswer, OutputFilesCollapse } from '@lz19.02/fi
 
 ## API
 
-以下组件均支持 `className?: string` 和 `style?: CSSProperties`。
+`OpcAnswer`、`OpcTimeline`、`OpcRound` 和 `OpcExpertPanel` 支持 `className?: string` 和 `style?: CSSProperties`。
 
 ### OpcAnswer
 
@@ -140,7 +140,9 @@ import { ChatCompletedResult, OpcAnswer, OutputFilesCollapse } from '@lz19.02/fi
 
 ### OpcExpertPanel
 
-用于在右侧栏或抽屉中切换专家、选择该专家下的具体任务并展示详细执行过程。
+用于在右侧栏或抽屉中切换专家、选择任务并展示执行过程。面板内容由调用方传入，组件不请求详情。
+
+例如，专家 A 有任务 1 和 2，专家 B 只有任务 3。从 A 切换到 B 时，需要同时把 `memberId` 改为 B、`tasks` 改为 B 的任务列表、`taskId` 改为 3。若仍选中任务 2，即使传了 `children` 也会显示空态。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
